@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#f3f1e8" />
+  <meta name="description" content="ChatterX — your people, your moments, your conversations." />
+  <title>ChatterX — Conversations, closer.</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/theme.css" />
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="css/style.css" />
+<link rel="stylesheet" href="css/moment.css" />
+<link rel="stylesheet" href="css/capsule.css" />
+<link rel="stylesheet" href="css/ui-refresh.css" />
+<link rel="stylesheet" href="css/orbit.css" />
+<link rel="stylesheet" href="css/app-light.css" />
+</head>
+
+<body>
+  <div class="app-shell hidden" id="appShell">
+    <aside class="sidebar" aria-label="Main navigation">
+      <a class="brand" href="/" aria-label="ChatterX home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false">
+            <path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8" />
+            <path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3" />
+            <circle cx="23.6" cy="8.1" r="2.7" />
+          </svg></span><span>Chatter<span class="brand-accent">X</span></span></a>
+      <div class="workspace-label">YOUR SPACE</div>
+      <nav class="primary-nav">
+        <button class="nav-item active" data-view="chats"><span class="nav-icon">▤</span> Messages <span class="nav-count" id="sidebarUnread">2</span></button>
+        <button class="nav-item" data-view="discover"><span class="nav-icon">⌕</span> Discover</button>
+        <button class="nav-item" data-view="moments"><span class="nav-icon">◉</span> Moments</button>
+        <button class="nav-item" data-view="capsules"><span class="nav-icon">✧</span> Time Capsules</button>
+        <button class="nav-item" data-view="orbit"><span class="nav-icon">◎</span> Orbit</button>
+      </nav>
+      <div class="sidebar-divider"></div>
+      <div class="section-heading"><span>PINNED</span><button class="icon-button mini" aria-label="Choose chats to pin" title="Choose chats to pin" data-action="pin-picker">＋</button></div>
+      <div id="pinnedList" class="pinned-list"></div>
+      <div class="sidebar-spacer"></div>
+      <div class="sidebar-note"><span class="note-icon">✦</span>
+        <div><strong>A little closer</strong>
+          <p>Your favorite people, all in one place.</p>
+        </div>
+      </div>
+      <button class="profile-mini" data-view="profile"><span class="avatar avatar-me">J</span><span class="profile-mini-copy"><strong id="sidebarName">Jamie Parker</strong><small>Personal space</small></span><span class="more-dots">•••</span></button>
+    </aside>
+
+    <main class="main-area">
+      <header class="mobile-header" id="mobileHeader"><button class="mobile-back" type="button" aria-label="Go back" data-action="app-back">←</button><a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false">
+              <path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8" />
+              <path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3" />
+              <circle cx="23.6" cy="8.1" r="2.7" />
+            </svg></span><span>Chatter<span class="brand-accent">X</span></span></a><button class="icon-button" aria-label="Your profile" data-view="profile"><span class="avatar avatar-me avatar-small">J</span></button></header>
+      <section class="view view-chats active" id="view-chats">
+        <div class="chat-list-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">YOUR SPACE</p>
+              <h1>Messages <span class="heading-dot">.</span></h1>
+            </div><button class="icon-button compose-button" aria-label="New message" data-action="new-chat">＋</button>
+          </div>
+          <label class="search-box"><span>⌕</span><input id="chatSearch" type="search" placeholder="Search conversations" autocomplete="off" /><kbd>⌘ K</kbd></label>
+          <div class="filter-row"><button class="filter-chip selected" data-filter="all">All <span id="allCount">0</span></button><button class="filter-chip" data-filter="unread">Unread</button><button class="filter-chip" data-filter="groups">Groups</button></div>
+          <div class="mobile-pinned-strip">
+            <div class="mobile-pinned-heading"><strong>Pinned</strong><button class="icon-button mini" type="button" aria-label="Choose chats to pin" title="Choose chats to pin" data-action="pin-picker">＋</button></div>
+            <div class="mobile-pinned-list" id="mobilePinnedList"></div>
+          </div>
+          <div class="story-strip" id="storyStrip"><button class="story-add" data-action="new-moment"><span class="story-plus">＋</span><small>Your moment</small></button></div>
+          <div class="conversation-list" id="conversationList" aria-label="Conversations"></div>
+        </div>
+        <section class="conversation-panel" id="conversationPanel" aria-label="Conversation">
+          <div class="chat-empty" id="chatEmpty">
+            <div class="empty-orbit"><span>✦</span></div>
+            <p class="eyebrow">YOUR PEOPLE, RIGHT HERE</p>
+            <h2>Good conversations<br />start with hello.</h2>
+            <p>Pick a chat from the list, or start something new.</p><button class="button-primary" data-action="new-chat">Start a conversation <span>↗</span></button>
+          </div>
+          <div class="active-chat hidden" id="activeChat">
+            <header class="chat-header"><button class="icon-button mobile-chat-back" type="button" aria-label="Back to conversations" data-action="close-chat">←</button>
+              <div class="chat-person"><span class="avatar" id="chatAvatar">A</span>
+                <div>
+                  <h2 id="chatTitle">Alex Morgan</h2>
+                  <p><span class="online-indicator"></span><span id="chatSubtitle">Online now</span></p>
+                </div>
+              </div>
+              <div class="chat-header-actions"><button class="icon-button" title="Voice call" aria-label="Voice call" data-action="call">♧</button><button class="icon-button" title="Video call" aria-label="Video call" data-action="video-call">▣</button><button class="icon-button" title="Conversation details" aria-label="Conversation details" data-action="details">•••</button></div>
+            </header>
+            <div class="messages-area" id="messagesArea">
+              <div class="day-divider"><span>TODAY</span></div>
+              <div class="message-stream" id="messageStream"></div>
+            </div>
+            <div class="typing-indicator hidden" id="typingIndicator"><span></span><span></span><span></span><em>Alex is typing</em></div>
+            <div class="composer-wrap">
+              <div class="reply-preview hidden" id="replyPreview"><span>Replying to <strong id="replyToName">Alex</strong></span><button type="button" aria-label="Cancel reply" title="Cancel reply" data-action="cancel-reply">←</button></div>
+              <form id="messageForm" class="message-composer"><button type="button" class="composer-tool paperclip-button" aria-label="More message options" aria-expanded="false" aria-controls="composerMenu" data-action="composer-menu">📎</button><input id="messageInput" placeholder="Write a message…" autocomplete="off" maxlength="2000" /><button class="send-button" type="submit" aria-label="Send message">↑</button></form>
+              <div class="composer-menu hidden" id="composerMenu" role="menu" aria-label="Message options"><button type="button" role="menuitem" data-action="attachment"><span>▧</span><span><strong>Photo or file</strong><small>Share media in this chat</small></span></button><button type="button" role="menuitem" data-action="voice-postcard"><span>♫</span><span><strong>Voice postcard</strong><small>Record a voice message</small></span></button><button type="button" role="menuitem" data-action="pulse-message"><span>♥</span><span><strong>Pulse message</strong><small>Send a tiny rhythm</small></span></button><button type="button" role="menuitem" data-action="mystery-compose"><span>🎁</span><span><strong>Mystery Drop</strong><small>A surprise, held for 3 seconds</small></span></button><button type="button" role="menuitem" data-action="emoji"><span>☺</span><span><strong>Add emoji</strong><small>Brighten your message</small></span></button></div>
+              <p class="composer-hint">Press <kbd>Enter</kbd> to send <span>·</span> Be kind out there</p>
+            </div>
+          </div>
+        </section>
+      </section>
+      <section class="view secondary-view hidden" id="view-discover">
+        <div class="secondary-content">
+          <p class="eyebrow">GROW YOUR CIRCLE</p>
+          <h1>Find your people<span class="heading-dot">.</span></h1>
+          <p class="view-intro">Good things happen when conversations begin.</p>
+          <div class="discover-search"><span>⌕</span><input id="peopleSearch" placeholder="Search people or Friend ID" /><button id="peopleSearchButton" class="button-primary">Search</button></div>
+          <div id="friendRequestsSection" class="friend-requests-section hidden">
+            <div class="section-heading content-heading"><span>FRIEND REQUESTS</span><span class="small-muted" id="friendRequestCount"></span></div>
+            <div class="people-grid" id="friendRequestsList"></div>
+          </div>
+          <div class="section-heading content-heading"><span>PEOPLE YOU MAY KNOW</span><button class="text-button" id="refreshPeople">Refresh</button></div>
+          <div class="people-grid" id="peopleGrid"></div>
+          <div class="friend-id-card">
+            <div class="friend-id-symbol">✧</div>
+            <div><strong>Your Friend ID</strong>
+              <p>Share it with someone to help them find you.</p>
+            </div><code id="friendId">Setting up…</code><button class="icon-button" data-action="copy-id" aria-label="Copy Friend ID">▢</button>
+          </div>
+        </div>
+      </section>
+      <section class="view secondary-view hidden" id="view-moments">
+        <div class="secondary-content">
+          <p class="eyebrow">LITTLE WINDOWS INTO YOUR DAY</p>
+          <h1>Moments<span class="heading-dot">.</span></h1>
+          <p class="view-intro">The everyday things that are worth sharing.</p>
+          <div class="moments-hero" aria-label="Moments are little snapshots from your circle, visible for 24 hours">
+            <div class="moments-hero-copy"><span class="moments-live-label"><i></i> LIVE FROM YOUR CIRCLE</span>
+              <h2>A little window into<br>someone’s day.</h2>
+              <p>Catch the small things while they’re here.</p>
+            </div>
+            <div class="moments-orbit" aria-hidden="true"><span class="orbit-spark">✦</span><span class="orbit-dot orbit-dot-one"></span><span class="orbit-dot orbit-dot-two"></span><span class="orbit-core">◉</span><span class="orbit-time">24h</span></div>
+          </div>
+          <p class="moments-intro-note">Public profiles share Moments with everyone on ChatterX. Private profiles share with friends only.</p>
+          <div class="moment-create-card">
+            <div class="moment-camera">◉</div>
+            <div class="moment-create-copy"><strong>Make a Moment</strong>
+              <p>Share a photo, a thought, or a small win.</p>
+            </div><button class="button-primary" data-action="new-moment">Create Moment <span>＋</span></button>
+          </div>
+          <div class="relay-invite-card">
+            <div class="relay-invite-mark" aria-hidden="true">↗</div>
+            <div class="moment-create-copy"><strong>Start a Moment Relay</strong>
+              <p>Ask a question. Let everyone add a piece to the story.</p>
+            </div><button class="button-secondary" type="button" data-action="relay-create">Start a Relay <span>✦</span></button>
+          </div>
+          <div class="section-heading content-heading"><span>FROM YOUR CIRCLE &amp; BEYOND</span><span class="small-muted">Visible for 24 hours</span></div>
+          <div class="moments-feed" id="momentsFeed"></div>
+        </div>
+      </section>
+      <section class="view secondary-view hidden" id="view-capsules">
+        <div class="secondary-content">
+          <p class="eyebrow">A LITTLE SOMETHING FOR LATER</p>
+          <h1>Time Capsules<span class="heading-dot">.</span></h1>
+          <p class="view-intro">Make a memory. Meet it again in the future.</p>
+          <div class="capsule-hero">
+            <div class="capsule-hero-copy"><span class="capsule-kicker">✦ &nbsp; FOR YOUR FUTURE SELVES</span>
+              <h2>Some things are worth<br>waiting for.</h2>
+              <p>Collect notes, photos and voice messages with your people. Everything stays sealed until the date you choose.</p><button type="button" class="button-primary" data-capsule="new">Create a capsule <span>↗</span></button>
+            </div>
+            <div class="capsule-hero-art" aria-hidden="true">✧</div>
+          </div>
+          <div class="section-heading content-heading"><span>YOUR CAPSULES</span><span class="small-muted">Shared with your chosen circle</span></div>
+          <div class="capsule-grid" id="capsuleList">
+            <p class="capsule-empty">Your capsules will appear here.</p>
+          </div>
+        </div>
+      </section>
+      <section class="view secondary-view hidden" id="view-orbit">
+        <div class="secondary-content orbit-page">
+          <p class="eyebrow">YOUR CONNECTIONS, IN MOTION</p>
+          <h1>Friend Orbit<span class="heading-dot">.</span></h1>
+          <p class="view-intro">You’re the sun. Your friends revolve around you, with the people you’ve messaged most in the closest orbits.</p>
+          <div class="orbit-summary"><span class="orbit-summary-mark" aria-hidden="true">☼</span>
+            <div><strong>Your personal solar system</strong>
+              <p>Orbit order is based on messages you sent.</p>
+            </div><span class="orbit-total" id="orbitFriendCount">0 friends</span>
+          </div>
+          <div class="orbit-controls" aria-label="Solar system controls"><span class="orbit-gesture-hint">Fixed solar system · use + / − or pinch to zoom</span>
+            <div class="orbit-control-buttons"><button type="button" data-action="orbit-zoom-out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-action="orbit-zoom-reset" aria-label="Reset zoom" title="Reset zoom">⟳</button><button type="button" data-action="orbit-zoom-in" aria-label="Zoom in" title="Zoom in">＋</button><button type="button" class="orbit-sound-toggle" data-action="orbit-sound" aria-pressed="false">♪ Sound off</button></div>
+          </div>
+          <div class="orbit-layout">
+            <div class="orbit-cosmos" id="friendOrbit" aria-label="Friends arranged in orbit by conversation activity"></div>
+            <aside class="orbit-legend"><span class="orbit-legend-dot orbit-legend-active"></span><span>Closer planets mean more messages sent by you</span></aside>
+          </div>
+          <div class="section-heading content-heading"><span>YOUR ORBIT, BY MESSAGES SENT</span><span class="small-muted">Most sent to least sent</span></div>
+          <div class="orbit-friends" id="orbitFriends"></div>
+        </div>
+      </section>
+      <section class="view secondary-view hidden" id="view-profile">
+        <div class="secondary-content profile-page">
+          <p class="eyebrow">A LITTLE ABOUT YOU</p>
+          <h1>Your profile<span class="heading-dot">.</span></h1>
+          <div class="profile-card">
+            <div class="profile-cover"></div>
+            <div class="profile-main"><span class="avatar avatar-me profile-avatar">J</span><button class="button-secondary" data-action="edit-profile">Edit profile</button>
+              <h2 id="profileName">Jamie Parker</h2>
+              <p class="profile-handle">@jamie.parker</p>
+              <p id="profileBio" class="profile-bio">Collecting little moments and long conversations.</p>
+              <div class="profile-stats"><span><strong>12</strong> friends</span><span><strong id="profileMessageCount">128</strong> messages sent</span></div>
+            </div>
+          </div>
+          <div class="settings-card">
+            <div>
+              <div class="setting-icon">☆</div>
+              <div><strong>Saved messages</strong>
+                <p>Keep the messages you want to find again.</p>
+              </div>
+            </div><button class="button-secondary" type="button" data-action="view-saved-messages">View saved</button>
+          </div>
+          <div class="settings-card notification-setting">
+            <div>
+              <div class="setting-icon">♧</div>
+              <div><strong>Notifications</strong>
+                <p id="notificationStatus">Get alerts for messages, calls, and friend requests.</p>
+              </div>
+            </div><button class="button-secondary" id="enableNotifications" type="button" data-action="enable-notifications">Enable notifications</button>
+          </div>
+          <div class="settings-card">
+            <div>
+              <div class="setting-icon">♧</div>
+              <div><strong>Call notifications</strong>
+                <p>Silence incoming call alerts from ChatterX.</p>
+              </div>
+            </div><label class="toggle"><input id="muteCallsToggle" type="checkbox"><span></span></label>
+          </div>
+          <div class="settings-card">
+            <div>
+              <div class="setting-icon">◐</div>
+              <div><strong>Appearance</strong>
+                <p>Make ChatterX feel like your space.</p>
+              </div>
+            </div>
+            <div class="theme-picker"><button class="theme-option selected" data-theme="light" aria-label="Light theme">☼</button><button class="theme-option" data-theme="dark" aria-label="Dark theme">☾</button></div>
+          </div>
+          <div class="settings-card">
+            <div>
+              <div class="setting-icon">◎</div>
+              <div><strong>Friend ID visibility</strong>
+                <p>Let others find you in Discover and see your Moments. When private, only friends can see your Moments.</p>
+              </div>
+            </div><label class="toggle"><input id="publicToggle" type="checkbox" checked><span></span></label>
+          </div>
+          <div class="settings-card">
+            <div>
+              <div class="setting-icon">↪</div>
+              <div><strong>Account</strong>
+                <p>Sign out of this ChatterX account.</p>
+              </div>
+            </div><button class="text-button" data-action="signout">Sign out</button>
+          </div>
+          <div class="settings-card danger-setting">
+            <div>
+              <div class="setting-icon">↪</div>
+              <div><strong>Clear saved app data</strong>
+                <p>Remove this browser’s saved profile settings.</p>
+              </div>
+            </div><button class="text-button" data-action="reset">Reset</button>
+          </div>
+        </div>
+      </section>
+      <nav class="mobile-bottom-nav" aria-label="Main navigation"><button class="mobile-nav-item active" type="button" data-view="chats" aria-label="Messages"><span>▤</span><small>Messages</small></button><button class="mobile-nav-item" type="button" data-view="discover" aria-label="Discover"><span>⌕</span><small>Discover</small></button><button class="mobile-nav-item" type="button" data-view="moments" aria-label="Moments"><span>◉</span><small>Moments</small></button><button class="mobile-nav-item" type="button" data-view="capsules" aria-label="Time Capsules"><span>✧</span><small>Capsules</small></button><button class="mobile-nav-item" type="button" data-view="orbit" aria-label="Orbit"><span>◎</span><small>Orbit</small></button></nav>
+    </main>
+  </div>
+  <section class="auth-screen" id="authScreen" aria-label="Sign in to ChatterX">
+    <div class="auth-card"><a class="brand auth-brand" href="/" aria-label="ChatterX"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false">
+            <path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8" />
+            <path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3" />
+            <circle cx="23.6" cy="8.1" r="2.7" />
+          </svg></span><span>Chatter<span class="brand-accent">X</span></span></a>
+      <p class="eyebrow auth-eyebrow">YOUR PEOPLE, RIGHT HERE</p>
+      <h1 id="authTitle">Welcome back<span class="heading-dot">.</span></h1>
+      <p class="auth-copy" id="authCopy">Sign in to continue to your conversations.</p>
+      <form id="authForm" novalidate><label class="auth-label hidden" id="nameField">Your name<input id="authName" class="dialog-input" type="text" autocomplete="name" maxlength="40" placeholder="Jamie Parker"></label><label class="auth-label">Email address<input id="authEmail" class="dialog-input" type="email" autocomplete="email" required placeholder="you@example.com"></label><label class="auth-label">Password<input id="authPassword" class="dialog-input" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters"></label>
+        <p class="auth-error" id="authError" role="alert"></p><button class="button-primary auth-submit" id="authSubmit" type="submit">Sign in</button>
+      </form><button class="auth-link" id="forgotPassword" type="button">Forgot password?</button>
+      
+      <p class="auth-switch"><span id="authSwitchText">New to ChatterX?</span> <button id="authModeToggle" type="button">Create an account</button></p>
+      
+    </div>
+  </section>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <section class="call-overlay hidden" id="callOverlay" aria-label="Call" aria-live="polite">
+    <div class="call-window">
+      <p class="eyebrow">CHATTERX CALL</p>
+      <h2 id="callTitle">Call</h2>
+      <p class="call-status" id="callStatus">Connecting…</p>
+      <div class="call-tiles" id="callTiles"></div>
+      <div class="call-controls"><button type="button" class="button-secondary hidden" id="callAccept" data-call-action="accept">Answer</button><button type="button" class="button-secondary" id="callMute" data-call-action="mute">Mute mic</button><button type="button" class="button-secondary hidden" id="callCamera" data-call-action="camera">Turn camera off</button><button type="button" class="button-primary call-end" id="callHangup" data-call-action="hangup">End call</button></div>
+      <p class="call-footnote">Allow camera and microphone access when your browser asks.</p>
+    </div>
+  </section>
+  <dialog class="app-dialog" id="appDialog">
+    <form method="dialog" id="dialogForm"><button type="button" class="dialog-close" aria-label="Back" title="Back" data-action="dialog-back">←</button>
+      <div id="dialogContent"></div>
+    </form>
+  </dialog>
+  <input id="attachmentInput" type="file" accept="image/*,video/*,audio/*" class="hidden" /><input id="momentMediaInput" type="file" accept="image/*,video/*" class="hidden" />
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="js/media-config.js" defer></script>
+<script src="js/calls.js" defer></script>
+<script src="js/app.js" defer></script>
+<script src="js/capsule.js" defer></script>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"642255d447fd46dbbcd67f3ff9dbdf59","spa":2}' crossorigin="anonymous"></script>
+</body>
+
+</html>

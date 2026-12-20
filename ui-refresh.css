@@ -1,0 +1,422 @@
+/* ChatterX visual refresh — editorial field-notes palette, presentation only. */
+:root {
+  --color-primary: #d4f36a;
+  --color-primary-contrast: #183b35;
+  --color-bg: #f3f1e8;
+  --color-surface: #fffdf6;
+  --color-text: #193b36;
+  --color-muted: #74837a;
+  --color-line: #d9ded1;
+  --color-soft: #eaf0d9;
+  --color-accent: #ff755d;
+  --color-success: #338b68;
+  --font-heading: 'Space Grotesk', sans-serif;
+  --radius: 14px;
+}
+
+:root[data-theme="dark"] {
+  --color-primary: #d4f36a;
+  --color-primary-contrast: #183b35;
+  --color-bg: #111d1b;
+  --color-surface: #192925;
+  --color-text: #f3f1e8;
+  --color-muted: #a2b0a7;
+  --color-line: #30433c;
+  --color-soft: #26392f;
+  --color-accent: #ff9079;
+  --color-success: #68c99a;
+}
+
+body {
+  background-color: var(--color-bg);
+  background-image: radial-gradient(#71816b18 .7px, transparent .7px);
+  background-size: 13px 13px;
+}
+
+.app-shell {
+  max-width: 1800px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-text) 5%, transparent);
+}
+
+.sidebar {
+  --color-surface: #183b35;
+  --color-text: #f4f2e8;
+  --color-muted: #a7b9ad;
+  --color-line: #31534a;
+  --color-soft: #294b40;
+  --color-primary: #d4f36a;
+  --color-primary-contrast: #183b35;
+  position: relative;
+  border-right: 0;
+  padding-top: 30px;
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.sidebar::after {
+  content: 'CX / 01';
+  position: absolute;
+  right: 17px;
+  top: 37px;
+  color: #89a095;
+  font: 700 9px 'Space Grotesk', sans-serif;
+  letter-spacing: .12em;
+}
+
+.brand {
+  letter-spacing: -.08em;
+}
+
+.brand-mark {
+  border-radius: 9px 9px 9px 2px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  box-shadow: 3px 3px 0 #ffffff24;
+}
+
+.brand-accent {
+  color: var(--color-primary);
+}
+
+.workspace-label {
+  color: #89a095;
+  letter-spacing: .2em;
+}
+
+.nav-item {
+  border-radius: 8px;
+}
+
+.nav-item.active {
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+
+.nav-item:hover,
+.profile-mini:hover,
+.pinned-person:hover {
+  background: #ffffff0d;
+}
+
+.sidebar-divider {
+  background: var(--color-line);
+}
+
+.sidebar-note {
+  border: 1px solid #ffffff18;
+  border-radius: 4px 13px 13px 13px;
+  background: linear-gradient(135deg, #d4f36a16, transparent);
+}
+
+.sidebar-note p {
+  color: #b4c3b8;
+}
+
+.profile-mini {
+  border-radius: 10px;
+}
+
+.main-area {
+  background: var(--color-bg);
+}
+
+.view-chats.active {
+  grid-template-columns: minmax(310px, 365px) minmax(0, 1fr);
+}
+
+.chat-list-panel {
+  background: color-mix(in srgb, var(--color-surface) 93%, var(--color-bg));
+  border-right: 1px solid var(--color-line);
+  padding-top: 34px;
+}
+
+.panel-heading h1,
+.secondary-content h1 {
+  letter-spacing: -.07em;
+  font-weight: 700;
+}
+
+.eyebrow,
+.section-heading,
+.workspace-label {
+  letter-spacing: .18em;
+}
+
+.heading-dot {
+  color: var(--color-accent);
+}
+
+.compose-button,
+.button-primary,
+.send-button {
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  box-shadow: 3px 3px 0 color-mix(in srgb, var(--color-text) 13%, transparent);
+}
+
+.compose-button {
+  border-radius: 8px 8px 8px 2px;
+}
+
+.button-primary {
+  border-radius: 8px 8px 8px 2px;
+}
+
+.button-secondary {
+  border-radius: 8px;
+  background: var(--color-soft);
+  color: var(--color-text);
+  box-shadow: none;
+}
+
+.search-box,
+.discover-search {
+  border-radius: 7px;
+  background: var(--color-bg);
+}
+
+.search-box:focus-within,
+.discover-search:focus-within {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 25%, transparent);
+}
+
+.filter-chip {
+  border-radius: 5px;
+}
+
+.filter-chip.selected {
+  background: var(--color-text);
+  color: var(--color-surface);
+}
+
+.story-plus {
+  border-radius: 10px 10px 10px 2px;
+  border-color: var(--color-accent);
+}
+
+.story-ring {
+  background: conic-gradient(var(--color-primary), var(--color-accent), var(--color-primary));
+  border-radius: 13px;
+}
+
+.story-ring .avatar {
+  border-radius: 11px;
+}
+
+.conversation {
+  border-radius: 8px;
+}
+
+.conversation.selected {
+  background: var(--color-soft);
+  box-shadow: inset 3px 0 var(--color-accent);
+}
+
+.conversation-name {
+  font-size: 12px;
+}
+
+.conversation-preview span:first-child {
+  font-size: 11px;
+}
+
+.unread-count {
+  border-radius: 5px 5px 5px 1px;
+}
+
+.conversation-panel {
+  background-color: var(--color-bg);
+  background-image: linear-gradient(135deg, transparent 0 48%, color-mix(in srgb, var(--color-primary) 7%, transparent) 48% 49%, transparent 49% 100%);
+  background-size: 34px 34px;
+}
+
+.chat-empty {
+  position: relative;
+}
+
+.empty-orbit {
+  border-radius: 24px 24px 24px 5px;
+  background: var(--color-primary);
+  color: var(--color-primary-contrast);
+  box-shadow: 7px 7px 0 color-mix(in srgb, var(--color-text) 12%, transparent);
+  transform: rotate(-5deg);
+}
+
+.chat-header {
+  border-bottom: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-surface) 92%, transparent);
+}
+
+.chat-header-actions .icon-button,
+.icon-button {
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+
+.avatar {
+  border-radius: 11px 11px 11px 3px;
+}
+
+.messages-area {
+  background: color-mix(in srgb, var(--color-surface) 35%, transparent);
+}
+
+.day-divider {
+  letter-spacing: .17em;
+}
+
+.message-bubble {
+  border-radius: 14px 14px 14px 4px;
+  box-shadow: 2px 3px 0 color-mix(in srgb, var(--color-text) 8%, transparent);
+}
+
+.mine .message-bubble {
+  background: var(--color-text);
+  border-color: var(--color-text);
+  color: var(--color-surface);
+  border-radius: 14px 14px 4px 14px;
+}
+
+.message-composer {
+  border-radius: 8px;
+}
+
+.composer-wrap {
+  background: var(--color-surface);
+}
+
+.secondary-content {
+  max-width: 980px;
+}
+
+.secondary-content h1 {
+  font-size: clamp(32px, 4vw, 46px);
+}
+
+.view-intro {
+  max-width: 560px;
+  line-height: 1.7;
+}
+
+.content-heading {
+  border-bottom: 1px solid var(--color-line);
+  padding-bottom: 10px;
+}
+
+.person-card,
+.friend-id-card,
+.settings-card,
+.profile-card,
+.moment-card,
+.capsule-card,
+.relay-invite-card,
+.moment-create-card {
+  border-radius: 10px;
+  border-color: var(--color-line);
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--color-text) 5%, transparent);
+}
+
+.friend-id-card {
+  border-left: 4px solid var(--color-primary);
+}
+
+.moments-hero {
+  border-radius: 10px 10px 10px 3px;
+  background: #183b35;
+}
+
+.moments-live-label {
+  color: #d4f36a;
+}
+
+.moments-orbit {
+  filter: hue-rotate(28deg) saturate(.8);
+}
+
+.capsule-hero {
+  border-radius: 10px 10px 10px 3px;
+  background: #a94e3e;
+}
+
+.capsule-kicker {
+  color: #f5d98c;
+}
+
+.capsule-hero-art {
+  border-radius: 40% 60% 52% 48%;
+  transform: rotate(-15deg);
+}
+
+.profile-cover {
+  background: linear-gradient(110deg, #183b35 0 62%, #d4f36a 62% 78%, #ff755d 78%);
+}
+
+.theme-option {
+  border-radius: 7px;
+}
+
+.mobile-bottom-nav {
+  background: var(--color-surface);
+  border-top: 1px solid var(--color-line);
+  box-shadow: 0 -8px 25px #183b350c;
+}
+
+.mobile-nav-item {
+  border-radius: 8px;
+}
+
+.mobile-nav-item.active {
+  background: var(--color-soft);
+  color: var(--color-text);
+}
+
+.auth-screen {
+  background-color: var(--color-bg);
+  background-image: radial-gradient(#71816b24 .8px, transparent .8px);
+  background-size: 14px 14px;
+}
+
+.auth-card {
+  border: 0;
+  border-top: 5px solid var(--color-primary);
+  border-radius: 4px 18px 18px 18px;
+  box-shadow: 12px 12px 0 color-mix(in srgb, var(--color-text) 10%, transparent);
+}
+
+.auth-footnote {
+  border-top-style: dashed;
+}
+
+@media (max-width: 760px) {
+  .app-shell {
+    width: 100%;
+    max-width: none;
+    overflow-x: clip;
+  }
+
+  .main-area,
+  .view {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .view-chats.active {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sidebar::after {
+    display: none;
+  }
+
+  .chat-list-panel {
+    border-right: 0;
+  }
+
+  .mobile-bottom-nav {
+    border-radius: 14px 14px 0 0;
+  }
+
+  .secondary-content {
+    padding-top: 28px;
+  }
+}

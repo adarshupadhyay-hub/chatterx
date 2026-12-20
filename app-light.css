@@ -1,0 +1,694 @@
+/* Sunroom: a fresh, paper-and-ink light redesign. Presentation only; Orbit is deliberately excluded. */
+:root {
+  --sun-paper: #f5f2e9;
+  --sun-card: #fffdf8;
+  --sun-ink: #242820;
+  --sun-muted: #77796f;
+  --sun-line: #deddd2;
+  --sun-green: #285746;
+  --sun-green-dark: #1c4034;
+  --sun-wash: #e8eee4;
+  --sun-coral: #e8795a;
+  --sun-sand: #f0e5d3;
+}
+
+:root[data-theme="dark"] {
+  --sun-paper: #171c19;
+  --sun-card: #202722;
+  --sun-ink: #f2f0e8;
+  --sun-muted: #a6ada3;
+  --sun-line: #39423b;
+  --sun-green: #a9d2ad;
+  --sun-green-dark: #254234;
+  --sun-wash: #29372d;
+  --sun-coral: #f19a79;
+  --sun-sand: #38332a;
+}
+
+body {
+  background: var(--sun-paper);
+  color: var(--sun-ink);
+}
+
+/* ChatterX's new echo-seed emblem: an open ripple with a bright finishing dot. */
+.brand-mark svg {
+  display: block;
+  width: 23px;
+  height: 23px;
+  overflow: visible;
+}
+
+.brand-mark svg path {
+  fill: none;
+  stroke: #fffdf8;
+  stroke-width: 2.15;
+  stroke-linecap: round;
+}
+
+.brand-mark svg circle {
+  fill: var(--sun-coral);
+  stroke: none;
+}
+
+/* Navigation stays clear and calm, with a warm paper surface instead of a dark rail. */
+.sidebar {
+  --color-surface: var(--sun-card);
+  --color-text: var(--sun-ink);
+  --color-muted: var(--sun-muted);
+  --color-line: var(--sun-line);
+  --color-soft: var(--sun-wash);
+  --color-primary: var(--sun-green);
+  --color-primary-contrast: #fffdf8;
+  background: var(--sun-card);
+  border-right: 1px solid var(--sun-line);
+  padding-top: 30px;
+}
+
+.sidebar::after {
+  content: 'A PLACE TO CATCH UP';
+  right: 17px;
+  top: 39px;
+  color: var(--sun-muted);
+  font: 700 8px var(--font-body);
+  letter-spacing: .12em;
+}
+
+.brand {
+  letter-spacing: -.075em;
+}
+
+.brand-mark {
+  border-radius: 10px 10px 10px 3px;
+  background: var(--sun-green);
+  color: #fffdf8;
+  box-shadow: none;
+}
+
+.brand-accent {
+  color: var(--sun-coral);
+}
+
+.workspace-label {
+  color: var(--sun-muted);
+  letter-spacing: .19em;
+}
+
+.nav-item {
+  border-radius: 8px;
+}
+
+.nav-item.active {
+  color: var(--sun-green-dark);
+  background: var(--sun-wash);
+  box-shadow: inset 3px 0 var(--sun-coral);
+}
+
+.nav-item:hover,
+.profile-mini:hover,
+.pinned-person:hover {
+  background: color-mix(in srgb, var(--sun-wash) 72%, transparent);
+}
+
+.sidebar-divider {
+  background: var(--sun-line);
+}
+
+.sidebar-note {
+  border: 1px solid var(--sun-line);
+  border-radius: 8px;
+  background: var(--sun-paper);
+}
+
+.sidebar-note .note-icon {
+  color: var(--sun-coral);
+}
+
+.sidebar-note p {
+  color: var(--sun-muted);
+}
+
+.profile-mini {
+  border-radius: 8px;
+}
+
+/* Inbox: crisp dividers, calmer spacing, and a strong forest-green accent. */
+.view-chats.active {
+  grid-template-columns: minmax(305px, 360px) minmax(0, 1fr);
+}
+
+.chat-list-panel {
+  padding-top: 32px;
+  background: var(--sun-card);
+  border-right: 1px solid var(--sun-line);
+}
+
+.panel-heading {
+  margin-bottom: 21px;
+}
+
+.panel-heading h1,
+.secondary-content:not(.orbit-page) h1 {
+  color: var(--sun-ink);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-weight: 700;
+  letter-spacing: -.055em;
+}
+
+.panel-heading h1 {
+  font-size: 32px;
+}
+
+.secondary-content:not(.orbit-page) h1 {
+  font-size: clamp(36px, 4vw, 52px);
+}
+
+.eyebrow,
+.section-heading,
+.workspace-label {
+  letter-spacing: .16em;
+}
+
+.heading-dot {
+  color: var(--sun-coral);
+}
+
+.compose-button,
+.button-primary,
+.send-button {
+  background: var(--sun-green);
+  color: #fffdf8;
+  box-shadow: none;
+}
+
+.compose-button {
+  border-radius: 9px 9px 9px 3px;
+}
+
+.compose-button:hover,
+.button-primary:hover,
+.send-button:hover {
+  background: var(--sun-green-dark);
+  filter: none;
+}
+
+.button-primary {
+  border-radius: 7px;
+}
+
+.button-secondary {
+  border-radius: 7px;
+  background: var(--sun-wash);
+  color: var(--sun-green-dark);
+  box-shadow: none;
+}
+
+.search-box,
+.discover-search {
+  border-radius: 7px;
+  background: var(--sun-paper);
+  border-color: var(--sun-line);
+}
+
+.search-box:focus-within,
+.discover-search:focus-within {
+  border-color: var(--sun-green);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sun-green) 13%, transparent);
+}
+
+.search-box kbd {
+  background: var(--sun-card);
+  border-color: var(--sun-line);
+}
+
+.filter-row {
+  border-bottom: 1px solid var(--sun-line);
+  padding-bottom: 9px;
+}
+
+.filter-chip {
+  border-radius: 5px;
+}
+
+.filter-chip.selected {
+  background: var(--sun-green);
+  color: #fffdf8;
+}
+
+.story-plus {
+  border-radius: 50%;
+  border: 1px solid var(--sun-coral);
+  color: var(--sun-coral);
+  background: var(--sun-card);
+}
+
+.story-ring {
+  border-radius: 50%;
+  padding: 2px;
+  background: conic-gradient(var(--sun-coral), #e7bd76, var(--sun-green), var(--sun-coral));
+}
+
+.story-ring .avatar {
+  border-radius: 50%;
+}
+
+.conversation {
+  border-radius: 7px;
+  padding: 12px 9px;
+}
+
+.conversation:hover {
+  background: var(--sun-paper);
+}
+
+.conversation.selected {
+  background: var(--sun-wash);
+  box-shadow: inset 3px 0 var(--sun-coral);
+}
+
+.conversation-name {
+  font-size: 12px;
+}
+
+.conversation-preview span:first-child {
+  font-size: 11px;
+}
+
+.unread-count {
+  border-radius: 5px;
+  background: var(--sun-coral);
+  color: white;
+}
+
+.unread-dot {
+  background: var(--sun-coral);
+}
+
+.group-avatar::after {
+  background: var(--sun-green);
+}
+
+.conversation-panel {
+  background: var(--sun-paper);
+}
+
+.chat-empty {
+  color: var(--sun-ink);
+}
+
+.empty-orbit {
+  width: 92px;
+  height: 92px;
+  border-radius: 50%;
+  background: var(--sun-sand);
+  color: var(--sun-green);
+  box-shadow: none;
+  transform: none;
+}
+
+.chat-empty h2 {
+  font: 700 clamp(30px, 3vw, 43px)/1.12 Georgia, 'Times New Roman', serif;
+  letter-spacing: -.045em;
+}
+
+.chat-empty>p:not(.eyebrow) {
+  font-size: 13px;
+}
+
+.chat-header {
+  min-height: 79px;
+  background: var(--sun-card);
+  border-bottom: 1px solid var(--sun-line);
+}
+
+.chat-header-actions .icon-button,
+.icon-button {
+  border-radius: 8px;
+}
+
+.icon-button:hover {
+  background: var(--sun-wash);
+  color: var(--sun-green);
+}
+
+.avatar {
+  border-radius: 12px;
+}
+
+.avatar-me {
+  background: linear-gradient(145deg, #e7ac83, #c87559);
+}
+
+.avatar-lilac {
+  background: linear-gradient(145deg, #c4c7a1, #748d70);
+}
+
+.avatar-mint {
+  background: linear-gradient(145deg, #b1d0aa, #52816a);
+}
+
+.avatar-peach {
+  background: linear-gradient(145deg, #f5c397, #d98563);
+}
+
+.avatar-blue {
+  background: linear-gradient(145deg, #a8c8c1, #59877e);
+}
+
+.messages-area {
+  background: var(--sun-paper);
+}
+
+.day-divider {
+  letter-spacing: .15em;
+}
+
+.message-bubble {
+  border-radius: 16px 16px 16px 4px;
+  border: 1px solid var(--sun-line);
+  background: var(--sun-card);
+  box-shadow: 0 2px 5px #24282008;
+}
+
+.mine .message-bubble {
+  border-radius: 16px 16px 4px 16px;
+  border-color: var(--sun-green);
+  background: var(--sun-green);
+  color: #fffdf8;
+}
+
+.composer-wrap {
+  background: var(--sun-card);
+  border-top: 1px solid var(--sun-line);
+}
+
+.message-composer {
+  border: 1px solid var(--sun-line);
+  border-radius: 8px;
+  background: var(--sun-paper);
+}
+
+.send-button {
+  border-radius: 6px;
+}
+
+.reply-preview {
+  border-radius: 6px;
+  background: var(--sun-wash);
+}
+
+/* Discovery, Moments, Capsules and Profile share one editorial card language. */
+.secondary-content:not(.orbit-page) {
+  max-width: 1040px;
+  padding-top: 58px;
+}
+
+.secondary-content:not(.orbit-page) .view-intro {
+  color: var(--sun-muted);
+  font-size: 14px;
+  line-height: 1.75;
+  margin: 10px 0 32px;
+}
+
+.content-heading:not(#view-orbit .content-heading) {
+  border-bottom: 1px solid var(--sun-line);
+  padding-bottom: 12px;
+}
+
+.person-card,
+.friend-id-card,
+.settings-card,
+.profile-card,
+.moment-card,
+.capsule-card,
+.relay-invite-card,
+.moment-create-card {
+  border-color: var(--sun-line);
+  border-radius: 9px;
+  box-shadow: 0 2px 8px #292b2208;
+}
+
+.person-card,
+.friend-id-card,
+.settings-card,
+.moment-card,
+.capsule-card {
+  background: var(--sun-card);
+}
+
+.person-card:hover,
+.moment-card:hover,
+.capsule-card:hover {
+  border-color: color-mix(in srgb, var(--sun-green) 35%, var(--sun-line));
+  box-shadow: 0 7px 18px #292b2210;
+  transform: translateY(-2px);
+}
+
+.person-card .button-secondary {
+  background: var(--sun-wash);
+  color: var(--sun-green-dark);
+}
+
+.friend-id-card {
+  border-left: 4px solid var(--sun-coral);
+}
+
+.friend-id-symbol,
+.setting-icon,
+.moment-camera {
+  border-radius: 8px;
+  background: var(--sun-wash);
+  color: var(--sun-green);
+}
+
+.friend-id-card code {
+  background: var(--sun-wash);
+  color: var(--sun-green-dark);
+}
+
+.text-button {
+  color: var(--sun-green);
+}
+
+.moments-hero {
+  border-radius: 9px;
+  background: linear-gradient(110deg, #284c3e 0%, #365b49 68%, #61785b 100%);
+  box-shadow: none;
+}
+
+.moments-hero-copy h2,
+.capsule-hero-copy h2 {
+  font-family: Georgia, 'Times New Roman', serif;
+  letter-spacing: -.04em;
+}
+
+.moments-live-label {
+  color: #e8d789;
+}
+
+.moments-orbit {
+  filter: saturate(.72);
+}
+
+.moment-create-card {
+  background: color-mix(in srgb, var(--sun-wash) 55%, var(--sun-card));
+}
+
+.relay-invite-card {
+  background: color-mix(in srgb, var(--sun-sand) 58%, var(--sun-card));
+}
+
+.relay-invite-mark {
+  border-radius: 8px;
+  color: var(--sun-coral);
+}
+
+.moment-card {
+  padding: 20px;
+}
+
+.moment-art {
+  border-radius: 7px;
+}
+
+.shared-media {
+  border-radius: 7px;
+}
+
+.moment-card-actions button:hover {
+  color: var(--sun-green);
+}
+
+.moment-card-actions .moment-like-button.is-liked {
+  color: var(--sun-coral);
+}
+
+.capsule-hero {
+  border-radius: 9px;
+  background: linear-gradient(115deg, #a45d49, #be765a 65%, #d39a6a);
+  box-shadow: none;
+}
+
+.capsule-kicker {
+  color: #fff0d7;
+}
+
+.capsule-hero-art {
+  border-color: #ffffff55;
+}
+
+.capsule-card {
+  border-left: 3px solid var(--sun-coral);
+}
+
+.profile-cover {
+  background: linear-gradient(110deg, #315c48 0 52%, #d6a56e 52% 74%, #e8795a 74%);
+}
+
+.profile-avatar {
+  border-radius: 18px;
+}
+
+.theme-option {
+  border-radius: 7px;
+}
+
+.settings-card {
+  border-radius: 8px;
+}
+
+/* Sign in is designed as a quiet, sunlit paper card. */
+.auth-screen {
+  background-color: var(--sun-paper);
+  background-image: radial-gradient(ellipse at 50% 0%, #dce8d5 0, transparent 44%);
+}
+
+:root[data-theme="dark"] .auth-screen {
+  background-image: radial-gradient(ellipse at 50% 0%, #2b3e32 0, transparent 48%);
+}
+
+.auth-card {
+  border: 1px solid var(--sun-line);
+  border-top: 0;
+  border-radius: 10px;
+  background: var(--sun-card);
+  box-shadow: 0 20px 65px #24282018;
+  overflow: hidden;
+  position: relative;
+}
+
+.auth-card::before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 5px;
+  background: linear-gradient(90deg, var(--sun-green) 0 68%, var(--sun-coral) 68%);
+}
+
+.auth-card h1 {
+  font-family: Georgia, 'Times New Roman', serif;
+  letter-spacing: -.045em;
+}
+
+.auth-submit {
+  min-height: 46px;
+}
+
+.auth-footnote {
+  border-top-style: solid;
+}
+
+.auth-label .dialog-input {
+  border-radius: 6px;
+  border-color: var(--sun-line);
+  background: var(--sun-paper);
+}
+
+.auth-link,
+.auth-switch button {
+  color: var(--sun-green);
+}
+
+.app-dialog {
+  border-radius: 10px;
+}
+
+.dialog-close {
+  border-radius: 7px;
+}
+
+.call-window {
+  border-radius: 12px;
+}
+
+.toast {
+  border-radius: 8px;
+}
+
+.mobile-bottom-nav {
+  background: var(--sun-card);
+  border-top: 1px solid var(--sun-line);
+  box-shadow: 0 -5px 18px #2428200b;
+}
+
+.mobile-nav-item {
+  border-radius: 8px;
+}
+
+.mobile-nav-item.active {
+  color: var(--sun-green);
+  background: var(--sun-wash);
+}
+
+.mobile-header {
+  background: var(--sun-card);
+  border-color: var(--sun-line);
+}
+
+@media (max-width: 1050px) {
+  .view-chats.active {
+    grid-template-columns: minmax(270px, 320px) minmax(0, 1fr);
+  }
+
+  .secondary-content:not(.orbit-page) {
+    padding-top: 42px;
+  }
+}
+
+@media (max-width: 760px) {
+  .view-chats.active {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .chat-list-panel {
+    border-right: 0;
+  }
+
+  .secondary-content:not(.orbit-page) {
+    padding: 30px 18px 34px;
+  }
+
+  .secondary-content:not(.orbit-page) h1 {
+    font-size: clamp(34px, 10vw, 46px);
+  }
+
+  .mobile-bottom-nav {
+    border-radius: 12px 12px 0 0;
+  }
+
+  .auth-card {
+    padding: 30px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
+}

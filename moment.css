@@ -1,0 +1,229 @@
+.moments-intro-note {
+  color: var(--color-muted);
+  font-size: 13px;
+  margin-top: -10px;
+  margin-bottom: 24px;
+}
+
+.moment-card-actions {
+  display: flex;
+  gap: 18px;
+  flex-wrap: wrap;
+  align-items: center;
+  border-top: 1px solid var(--color-line);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+
+.moment-engagement-summary {
+  margin-top: 9px;
+  min-height: 18px;
+}
+
+.moment-like-count {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.moment-like-count span {
+  color: var(--color-muted);
+  font-size: 11px;
+}
+
+.moment-card-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font: 600 12px var(--font-body);
+  cursor: pointer;
+  transition: color .18s ease, transform .18s ease;
+}
+
+.moment-card-actions button:hover {
+  color: var(--color-primary);
+  transform: translateY(-1px);
+}
+
+.moment-card-actions .moment-like-button.is-liked {
+  color: #e64870;
+}
+
+.moment-heart {
+  font-size: 21px;
+  line-height: 1;
+}
+
+.moment-action-count {
+  color: var(--color-muted);
+  font-weight: 500;
+}
+
+.moment-comment-form input:focus {
+  outline: 2px solid color-mix(in srgb, var(--color-primary) 20%, transparent);
+  border-color: var(--color-primary);
+}
+
+@media (max-width: 520px) {
+  .moment-card { padding: 14px; }
+  .moment-card-actions { justify-content: space-between; gap: 10px; }
+}
+
+.moment-card-actions button {
+  cursor: pointer;
+}
+
+.moment-comments {
+  border-top: 1px solid var(--color-line);
+  padding-top: 16px;
+  margin-top: 14px;
+}
+
+.moment-comment-list {
+  display: grid;
+  gap: 10px;
+  max-height: 240px;
+  overflow-y: auto;
+  margin-bottom: 14px;
+}
+
+.moment-comment {
+  background: var(--color-bg);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.moment-comment strong {
+  display: block;
+  color: var(--color-text);
+  margin-bottom: 3px;
+}
+
+.moment-comment p {
+  margin: 0;
+  color: var(--color-text);
+  line-height: 1.5;
+}
+
+.moment-comment-form {
+  display: flex;
+  gap: 8px;
+}
+
+.moment-comment-form input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  background: var(--color-bg);
+  color: var(--color-text);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.moment-comment-form button {
+  white-space: nowrap;
+}
+
+.moment-feed-empty {
+  padding: 35px 20px;
+  text-align: center;
+  color: var(--color-muted);
+}
+
+.moment-shared-highlight {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 3px;
+}
+
+.relay-invite-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 17px 18px;
+  margin: 0 0 25px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 28%, var(--color-line));
+  border-radius: var(--radius);
+  background: linear-gradient(115deg, var(--color-soft), var(--color-surface));
+}
+
+.relay-invite-mark {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  font-size: 23px;
+}
+
+.relay-invite-card .moment-create-copy { flex: 1; min-width: 0; }
+.relay-invite-card .moment-create-copy p { margin-top: 4px; }
+.relay-invite-card .button-secondary { white-space: nowrap; }
+.moment-relay-card { overflow: hidden; }
+
+.relay-prompt {
+  margin: 16px 0;
+  padding: 19px;
+  border: 1px solid color-mix(in srgb, var(--color-primary) 25%, var(--color-line));
+  border-radius: calc(var(--radius) - 4px);
+  background: linear-gradient(135deg, var(--color-soft), var(--color-surface));
+}
+
+.relay-label {
+  color: var(--color-primary);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .12em;
+}
+
+.relay-prompt h3 {
+  margin: 9px 0 6px;
+  color: var(--color-text);
+  font: 800 20px/1.35 var(--font-heading);
+  overflow-wrap: anywhere;
+}
+
+.relay-prompt p, .relay-entry p { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.5; }
+.relay-entries { display: grid; gap: 10px; margin: 14px 0; }
+.relay-empty { padding: 15px; color: var(--color-muted); text-align: center; font-size: 13px; }
+
+.relay-entry {
+  padding: 13px;
+  border: 1px solid var(--color-line);
+  border-radius: 14px;
+  background: var(--color-bg);
+}
+
+.relay-entry-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.relay-entry-head strong { color: var(--color-text); font-size: 12px; }
+.relay-entry-avatar {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: var(--color-soft);
+  color: var(--color-primary);
+  font-size: 10px;
+  font-weight: 800;
+}
+.relay-entry-time { margin-left: auto; color: var(--color-muted); font-size: 10px; }
+.relay-entry > p { color: var(--color-text); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.relay-contribute-button { width: 100%; justify-content: center; }
+
+@media (max-width: 520px) {
+  .relay-invite-card { align-items: flex-start; flex-wrap: wrap; }
+  .relay-invite-card .button-secondary { margin-left: 56px; }
+  .relay-prompt { padding: 15px; }
+}
