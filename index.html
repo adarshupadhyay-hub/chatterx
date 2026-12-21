@@ -1,311 +1,320 @@
 <!doctype html>
 <html lang="en">
-
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#f3f1e8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+  <meta name="theme-color" content="#0a1128" />
   <meta name="description" content="ChatterX — your people, your moments, your conversations." />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icon.svg" />
   <title>ChatterX — Conversations, closer.</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="theme.css" />
-  <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="moment.css" />
-  <link rel="stylesheet" href="capsule.css" />
-  <link rel="stylesheet" href="ui-refresh.css" />
-  <link rel="stylesheet" href="orbit.css" />
-  <link rel="stylesheet" href="app-light.css" />
-  
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="chatterx.css" />
 </head>
-
 <body>
+  <!-- Icon sprite -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+      <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+      <symbol id="i-capsule" viewBox="0 0 24 24"><path d="m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7Z"/><path d="m8.5 8.5 7 7"/></symbol>
+      <symbol id="i-planet" viewBox="0 0 24 24"><g transform="rotate(-24 12 12)"><ellipse cx="12" cy="12" rx="10.5" ry="3.6"/></g><circle cx="12" cy="12" r="5.2" style="fill:var(--ic-fill,transparent)"/><g transform="rotate(-24 12 12)"><path d="M1.5 12a10.5 3.6 0 0 0 21 0"/></g></symbol>
+      <symbol id="i-phone" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2Z"/></symbol>
+      <symbol id="i-video" viewBox="0 0 24 24"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></symbol>
+      <symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+      <symbol id="i-clip" viewBox="0 0 24 24"><path d="m21.4 11.1-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol>
+      <symbol id="i-heart" viewBox="0 0 24 24"><path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7Z"/></symbol>
+      <symbol id="i-comment" viewBox="0 0 24 24"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+      <symbol id="i-image" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+      <symbol id="i-mic" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/></symbol>
+      <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></symbol>
+      <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+      <symbol id="i-smile" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/></symbol>
+      <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1Z"/></symbol>
+      <symbol id="i-reply" viewBox="0 0 24 24"><path d="M9 17 4 12l5-5"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></symbol>
+      <symbol id="i-edit" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></symbol>
+      <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></symbol>
+      <symbol id="i-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+      <symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></symbol>
+      <symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20Z"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/><path d="M19 3v4M17 5h4"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V17h14v-1.8a2 2 0 0 0-1.1-1.8l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1Z"/></symbol>
+      <symbol id="i-id" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="5" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M14 10h4M14 14h4M5 17c.5-1.5 1.7-2 3-2s2.5.5 3 2"/></symbol>
+    </defs>
+  </svg>
+
   <div class="app-shell hidden" id="appShell">
     <aside class="sidebar" aria-label="Main navigation">
-      <a class="brand" href="/" aria-label="ChatterX home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false">
-            <path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8" />
-            <path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3" />
-            <circle cx="23.6" cy="8.1" r="2.7" />
-          </svg></span><span>Chatter<span class="brand-accent">X</span></span></a>
-      <div class="workspace-label">YOUR SPACE</div>
+      <a class="brand" href="./" aria-label="ChatterX home"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8"/><path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3"/><circle cx="23.6" cy="8.1" r="2.7"/></svg></span><span>Chatter<span class="brand-accent">X</span></span></a>
       <nav class="primary-nav">
-        <button class="nav-item active" data-view="chats"><span class="nav-icon">▤</span> Messages <span class="nav-count" id="sidebarUnread">2</span></button>
-        <button class="nav-item" data-view="discover"><span class="nav-icon">⌕</span> Discover</button>
-        <button class="nav-item" data-view="moments"><span class="nav-icon">◉</span> Moments</button>
-        <button class="nav-item" data-view="capsules"><span class="nav-icon">✧</span> Time Capsules</button>
-        <button class="nav-item" data-view="orbit"><span class="nav-icon">◎</span> Orbit</button>
+        <button class="nav-item active" data-view="chats"><svg class="ic"><use href="#i-send"/></svg><span>Messages</span><span class="nav-count hidden" id="sidebarUnread"></span></button>
+        <button class="nav-item" data-view="moments"><svg class="ic"><use href="#i-camera"/></svg><span>Moments</span></button>
+        <button class="nav-item" data-view="discover"><svg class="ic"><use href="#i-search"/></svg><span>Discover</span><span class="nav-count hidden" id="requestBadge"></span></button>
+        <button class="nav-item" data-view="capsules"><svg class="ic"><use href="#i-capsule"/></svg><span>Capsules</span></button>
+        <button class="nav-item" data-view="orbit"><svg class="ic ic-planet"><use href="#i-planet"/></svg><span>Orbit</span></button>
       </nav>
-      <div class="sidebar-divider"></div>
-      <div class="section-heading"><span>PINNED</span><button class="icon-button mini" aria-label="Choose chats to pin" title="Choose chats to pin" data-action="pin-picker">＋</button></div>
-      <div id="pinnedList" class="pinned-list"></div>
       <div class="sidebar-spacer"></div>
-      <div class="sidebar-note"><span class="note-icon">✦</span>
-        <div><strong>A little closer</strong>
-          <p>Your favorite people, all in one place.</p>
-        </div>
-      </div>
-      <button class="profile-mini" data-view="profile"><span class="avatar avatar-me">J</span><span class="profile-mini-copy"><strong id="sidebarName">Jamie Parker</strong><small>Personal space</small></span><span class="more-dots">•••</span></button>
+      <button class="profile-mini" data-view="profile"><span id="sidebarAvatar"></span><span class="profile-mini-copy"><strong id="sidebarName">You</strong><small>View profile</small></span></button>
     </aside>
 
     <main class="main-area">
-      <header class="mobile-header" id="mobileHeader"><button class="mobile-back" type="button" aria-label="Go back" data-action="app-back">←</button><a class="brand" href="/"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false">
-              <path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8" />
-              <path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3" />
-              <circle cx="23.6" cy="8.1" r="2.7" />
-            </svg></span><span>Chatter<span class="brand-accent">X</span></span></a><button class="icon-button" aria-label="Your profile" data-view="profile"><span class="avatar avatar-me avatar-small">J</span></button></header>
+      <header class="mobile-header" id="mobileHeader">
+        <a class="brand" href="./"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8"/><path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3"/><circle cx="23.6" cy="8.1" r="2.7"/></svg></span><span>Chatter<span class="brand-accent">X</span></span></a>
+        <button class="icon-button flat" aria-label="Your profile" data-view="profile"><span id="mobileAvatar"></span></button>
+      </header>
+
+      <!-- MESSAGES -->
       <section class="view view-chats active" id="view-chats">
         <div class="chat-list-panel">
           <div class="panel-heading">
-            <div>
-              <p class="eyebrow">YOUR SPACE</p>
-              <h1>Messages <span class="heading-dot">.</span></h1>
-            </div><button class="icon-button compose-button" aria-label="New message" data-action="new-chat">＋</button>
+            <h1>Messages</h1>
+            <button class="icon-button accent" aria-label="New message" data-action="new-chat"><svg class="ic"><use href="#i-plus"/></svg></button>
           </div>
-          <label class="search-box"><span>⌕</span><input id="chatSearch" type="search" placeholder="Search conversations" autocomplete="off" /><kbd>⌘ K</kbd></label>
-          <div class="filter-row"><button class="filter-chip selected" data-filter="all">All <span id="allCount">0</span></button><button class="filter-chip" data-filter="unread">Unread</button><button class="filter-chip" data-filter="groups">Groups</button></div>
-          <div class="mobile-pinned-strip">
-            <div class="mobile-pinned-heading"><strong>Pinned</strong><button class="icon-button mini" type="button" aria-label="Choose chats to pin" title="Choose chats to pin" data-action="pin-picker">＋</button></div>
-            <div class="mobile-pinned-list" id="mobilePinnedList"></div>
+          <label class="search-box"><svg class="ic"><use href="#i-search"/></svg><input id="chatSearch" type="search" placeholder="Search conversations" autocomplete="off" /></label>
+          <div class="story-strip" id="storyStrip"></div>
+          <div class="filter-row">
+            <button class="filter-chip selected" data-filter="all">All <span id="allCount">0</span></button>
+            <button class="filter-chip" data-filter="unread">Unread</button>
+            <button class="filter-chip" data-filter="groups">Groups</button>
           </div>
-          <div class="story-strip" id="storyStrip"><button class="story-add" data-action="new-moment"><span class="story-plus">＋</span><small>Your moment</small></button></div>
           <div class="conversation-list" id="conversationList" aria-label="Conversations"></div>
         </div>
+
         <section class="conversation-panel" id="conversationPanel" aria-label="Conversation">
           <div class="chat-empty" id="chatEmpty">
-            <div class="empty-orbit"><span>✦</span></div>
-            <p class="eyebrow">YOUR PEOPLE, RIGHT HERE</p>
+            <div class="empty-orbit"><svg class="ic"><use href="#i-send"/></svg></div>
             <h2>Good conversations<br />start with hello.</h2>
-            <p>Pick a chat from the list, or start something new.</p><button class="button-primary" data-action="new-chat">Start a conversation <span>↗</span></button>
+            <p>Pick a chat from the list, or start something new.</p>
+            <button class="button-primary" data-action="new-chat">Start a conversation</button>
           </div>
           <div class="active-chat hidden" id="activeChat">
-            <header class="chat-header"><button class="icon-button mobile-chat-back" type="button" aria-label="Back to conversations" data-action="close-chat">←</button>
-              <div class="chat-person"><span class="avatar" id="chatAvatar">A</span>
-                <div>
-                  <h2 id="chatTitle">Alex Morgan</h2>
-                  <p><span class="online-indicator"></span><span id="chatSubtitle">Online now</span></p>
-                </div>
+            <header class="chat-header">
+              <button class="icon-button flat mobile-chat-back" type="button" aria-label="Back to conversations" data-action="close-chat"><svg class="ic"><use href="#i-back"/></svg></button>
+              <button class="chat-person" type="button" data-action="chat-profile">
+                <span id="chatAvatar"></span>
+                <span class="chat-person-copy"><strong id="chatTitle">Chat</strong><small id="chatSubtitle"></small></span>
+              </button>
+              <div class="chat-header-actions">
+                <button class="icon-button flat" title="Voice call" aria-label="Voice call" data-action="call"><svg class="ic"><use href="#i-phone"/></svg></button>
+                <button class="icon-button flat" title="Video call" aria-label="Video call" data-action="video-call"><svg class="ic"><use href="#i-video"/></svg></button>
+                <button class="icon-button flat" title="Conversation details" aria-label="Conversation details" data-action="details"><svg class="ic"><use href="#i-more"/></svg></button>
               </div>
-              <div class="chat-header-actions"><button class="icon-button" title="Voice call" aria-label="Voice call" data-action="call">♧</button><button class="icon-button" title="Video call" aria-label="Video call" data-action="video-call">▣</button><button class="icon-button" title="Conversation details" aria-label="Conversation details" data-action="details">•••</button></div>
             </header>
-            <div class="messages-area" id="messagesArea">
-              <div class="day-divider"><span>TODAY</span></div>
-              <div class="message-stream" id="messageStream"></div>
-            </div>
-            <div class="typing-indicator hidden" id="typingIndicator"><span></span><span></span><span></span><em>Alex is typing</em></div>
+            <div class="messages-area" id="messagesArea"><div class="message-stream" id="messageStream"></div></div>
             <div class="composer-wrap">
-              <div class="reply-preview hidden" id="replyPreview"><span>Replying to <strong id="replyToName">Alex</strong></span><button type="button" aria-label="Cancel reply" title="Cancel reply" data-action="cancel-reply">←</button></div>
-              <form id="messageForm" class="message-composer"><button type="button" class="composer-tool paperclip-button" aria-label="More message options" aria-expanded="false" aria-controls="composerMenu" data-action="composer-menu">📎</button><input id="messageInput" placeholder="Write a message…" autocomplete="off" maxlength="2000" /><button class="send-button" type="submit" aria-label="Send message">↑</button></form>
-              <div class="composer-menu hidden" id="composerMenu" role="menu" aria-label="Message options"><button type="button" role="menuitem" data-action="attachment"><span>▧</span><span><strong>Photo or file</strong><small>Share media in this chat</small></span></button><button type="button" role="menuitem" data-action="voice-postcard"><span>♫</span><span><strong>Voice postcard</strong><small>Record a voice message</small></span></button><button type="button" role="menuitem" data-action="pulse-message"><span>♥</span><span><strong>Pulse message</strong><small>Send a tiny rhythm</small></span></button><button type="button" role="menuitem" data-action="mystery-compose"><span>🎁</span><span><strong>Mystery Drop</strong><small>A surprise, held for 3 seconds</small></span></button><button type="button" role="menuitem" data-action="emoji"><span>☺</span><span><strong>Add emoji</strong><small>Brighten your message</small></span></button></div>
-              <p class="composer-hint">Press <kbd>Enter</kbd> to send <span>·</span> Be kind out there</p>
+              <div class="reply-preview hidden" id="replyPreview"><svg class="ic"><use href="#i-reply"/></svg><span>Replying to <strong id="replyToName">friend</strong></span><button type="button" aria-label="Cancel reply" data-action="cancel-reply"><svg class="ic"><use href="#i-x"/></svg></button></div>
+              <div class="composer-menu hidden" id="composerMenu" role="menu" aria-label="Message options">
+                <button type="button" role="menuitem" data-action="attachment"><span class="cm-ic"><svg class="ic"><use href="#i-image"/></svg></span><span><strong>Photo or video</strong><small>Share media</small></span></button>
+                <button type="button" role="menuitem" data-action="voice-postcard"><span class="cm-ic"><svg class="ic"><use href="#i-mic"/></svg></span><span><strong>Voice postcard</strong><small>Record a message</small></span></button>
+                <button type="button" role="menuitem" data-action="pulse-message"><span class="cm-ic"><svg class="ic"><use href="#i-pulse"/></svg></span><span><strong>Pulse</strong><small>Send a tiny rhythm</small></span></button>
+                <button type="button" role="menuitem" data-action="mystery-compose"><span class="cm-ic"><svg class="ic"><use href="#i-gift"/></svg></span><span><strong>Mystery drop</strong><small>A hidden surprise</small></span></button>
+              </div>
+              <div class="emoji-panel hidden" id="emojiPanel"></div>
+              <form id="messageForm" class="message-composer">
+                <button type="button" class="composer-tool" aria-label="More options" aria-expanded="false" data-action="composer-menu"><svg class="ic"><use href="#i-plus"/></svg></button>
+                <textarea id="messageInput" rows="1" placeholder="Write a message…" autocomplete="off" maxlength="2000" enterkeyhint="send"></textarea>
+                <button type="button" class="composer-tool" aria-label="Emoji" data-action="emoji-panel"><svg class="ic"><use href="#i-smile"/></svg></button>
+                <button class="send-button" type="submit" aria-label="Send message"><svg class="ic"><use href="#i-send"/></svg></button>
+              </form>
             </div>
           </div>
         </section>
       </section>
-      <section class="view secondary-view hidden" id="view-discover">
-        <div class="secondary-content">
-          <p class="eyebrow">GROW YOUR CIRCLE</p>
-          <h1>Find your people<span class="heading-dot">.</span></h1>
-          <p class="view-intro">Good things happen when conversations begin.</p>
-          <div class="discover-search"><span>⌕</span><input id="peopleSearch" placeholder="Search people or Friend ID" /><button id="peopleSearchButton" class="button-primary">Search</button></div>
-          <div id="friendRequestsSection" class="friend-requests-section hidden">
-            <div class="section-heading content-heading"><span>FRIEND REQUESTS</span><span class="small-muted" id="friendRequestCount"></span></div>
-            <div class="people-grid" id="friendRequestsList"></div>
-          </div>
-          <div class="section-heading content-heading"><span>PEOPLE YOU MAY KNOW</span><button class="text-button" id="refreshPeople">Refresh</button></div>
-          <div class="people-grid" id="peopleGrid"></div>
-          <div class="friend-id-card">
-            <div class="friend-id-symbol">✧</div>
-            <div><strong>Your Friend ID</strong>
-              <p>Share it with someone to help them find you.</p>
-            </div><code id="friendId">Setting up…</code><button class="icon-button" data-action="copy-id" aria-label="Copy Friend ID">▢</button>
-          </div>
-        </div>
-      </section>
+
+      <!-- MOMENTS -->
       <section class="view secondary-view hidden" id="view-moments">
-        <div class="secondary-content">
-          <p class="eyebrow">LITTLE WINDOWS INTO YOUR DAY</p>
-          <h1>Moments<span class="heading-dot">.</span></h1>
-          <p class="view-intro">The everyday things that are worth sharing.</p>
-          <div class="moments-hero" aria-label="Moments are little snapshots from your circle, visible for 24 hours">
-            <div class="moments-hero-copy"><span class="moments-live-label"><i></i> LIVE FROM YOUR CIRCLE</span>
-              <h2>A little window into<br>someone’s day.</h2>
-              <p>Catch the small things while they’re here.</p>
-            </div>
-            <div class="moments-orbit" aria-hidden="true"><span class="orbit-spark">✦</span><span class="orbit-dot orbit-dot-one"></span><span class="orbit-dot orbit-dot-two"></span><span class="orbit-core">◉</span><span class="orbit-time">24h</span></div>
+        <div class="page">
+          <header class="page-head">
+            <p class="eyebrow">LITTLE WINDOWS INTO YOUR DAY</p>
+            <h1>Moments</h1>
+            <p class="lede">Photos and thoughts from you and your friends. They disappear after 24 hours.</p>
+          </header>
+          <div class="create-card">
+            <span class="create-ic"><svg class="ic"><use href="#i-camera"/></svg></span>
+            <div><strong>Share a Moment</strong><p>A photo, a thought, or a small win.</p></div>
+            <button class="button-primary" data-action="new-moment"><svg class="ic"><use href="#i-plus"/></svg>Create</button>
           </div>
-          <p class="moments-intro-note">Public profiles share Moments with everyone on ChatterX. Private profiles share with friends only.</p>
-          <div class="moment-create-card">
-            <div class="moment-camera">◉</div>
-            <div class="moment-create-copy"><strong>Make a Moment</strong>
-              <p>Share a photo, a thought, or a small win.</p>
-            </div><button class="button-primary" data-action="new-moment">Create Moment <span>＋</span></button>
+          <div class="create-card alt">
+            <span class="create-ic"><svg class="ic"><use href="#i-sparkles"/></svg></span>
+            <div><strong>Start a Moment Relay</strong><p>Ask a question and let friends add to the story.</p></div>
+            <button class="button-secondary" data-action="relay-create">Start</button>
           </div>
-          <div class="relay-invite-card">
-            <div class="relay-invite-mark" aria-hidden="true">↗</div>
-            <div class="moment-create-copy"><strong>Start a Moment Relay</strong>
-              <p>Ask a question. Let everyone add a piece to the story.</p>
-            </div><button class="button-secondary" type="button" data-action="relay-create">Start a Relay <span>✦</span></button>
-          </div>
-          <div class="section-heading content-heading"><span>FROM YOUR CIRCLE &amp; BEYOND</span><span class="small-muted">Visible for 24 hours</span></div>
+          <div class="section-title"><span>FROM YOU &amp; YOUR FRIENDS</span><button class="text-button" data-action="refresh-moments"><svg class="ic"><use href="#i-refresh"/></svg>Refresh</button></div>
           <div class="moments-feed" id="momentsFeed"></div>
         </div>
       </section>
+
+      <!-- DISCOVER -->
+      <section class="view secondary-view hidden" id="view-discover">
+        <div class="page">
+          <header class="page-head">
+            <p class="eyebrow">GROW YOUR CIRCLE</p>
+            <h1>Discover</h1>
+            <p class="lede">Find people, send friend requests and see public Moments.</p>
+          </header>
+          <div class="discover-search"><svg class="ic"><use href="#i-search"/></svg><input id="peopleSearch" placeholder="Search by name or Friend ID" autocomplete="off" /><button id="peopleSearchButton" class="button-primary">Search</button></div>
+          <div id="searchResultsSection" class="hidden">
+            <div class="section-title"><span>SEARCH RESULTS</span><button class="text-button" data-action="clear-search">Clear</button></div>
+            <div class="people-grid" id="searchResults"></div>
+          </div>
+          <div id="friendRequestsSection" class="hidden">
+            <div class="section-title"><span>FRIEND REQUESTS</span><span class="small-muted" id="friendRequestCount"></span></div>
+            <div class="people-grid" id="friendRequestsList"></div>
+          </div>
+          <div class="section-title"><span>PEOPLE YOU MAY KNOW</span><button class="text-button" id="refreshPeople"><svg class="ic"><use href="#i-refresh"/></svg>Refresh</button></div>
+          <div class="people-grid" id="peopleGrid"></div>
+          <div class="section-title"><span>PUBLIC MOMENTS</span><span class="small-muted">From open profiles · 24h</span></div>
+          <div class="moments-feed" id="discoverMoments"></div>
+          <div class="friend-id-card">
+            <span class="create-ic"><svg class="ic"><use href="#i-id"/></svg></span>
+            <div><strong>Your Friend ID</strong><p>Share it so friends can find you.</p></div>
+            <code id="friendId">Setting up…</code>
+            <button class="icon-button" data-action="copy-id" aria-label="Copy Friend ID"><svg class="ic"><use href="#i-copy"/></svg></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- CAPSULES -->
       <section class="view secondary-view hidden" id="view-capsules">
-        <div class="secondary-content">
-          <p class="eyebrow">A LITTLE SOMETHING FOR LATER</p>
-          <h1>Time Capsules<span class="heading-dot">.</span></h1>
-          <p class="view-intro">Make a memory. Meet it again in the future.</p>
+        <div class="page">
+          <header class="page-head">
+            <p class="eyebrow">A LITTLE SOMETHING FOR LATER</p>
+            <h1>Time Capsules</h1>
+            <p class="lede">Seal notes, photos and voice messages with your friends. Open them together on a day you choose.</p>
+          </header>
           <div class="capsule-hero">
-            <div class="capsule-hero-copy"><span class="capsule-kicker">✦ &nbsp; FOR YOUR FUTURE SELVES</span>
-              <h2>Some things are worth<br>waiting for.</h2>
-              <p>Collect notes, photos and voice messages with your people. Everything stays sealed until the date you choose.</p><button type="button" class="button-primary" data-capsule="new">Create a capsule <span>↗</span></button>
+            <div class="capsule-hero-copy">
+              <h2>Some things are worth waiting for.</h2>
+              <p>Everything stays locked until the date you pick.</p>
+              <button type="button" class="button-primary" data-capsule="new"><svg class="ic"><use href="#i-plus"/></svg>Create a capsule</button>
             </div>
-            <div class="capsule-hero-art" aria-hidden="true">✧</div>
+            <div class="capsule-hero-art" aria-hidden="true"><svg class="ic"><use href="#i-capsule"/></svg></div>
           </div>
-          <div class="section-heading content-heading"><span>YOUR CAPSULES</span><span class="small-muted">Shared with your chosen circle</span></div>
-          <div class="capsule-grid" id="capsuleList">
-            <p class="capsule-empty">Your capsules will appear here.</p>
-          </div>
+          <div class="section-title"><span>YOUR CAPSULES</span></div>
+          <div class="capsule-grid" id="capsuleList"><p class="capsule-empty">Your capsules will appear here.</p></div>
         </div>
       </section>
+
+      <!-- ORBIT -->
       <section class="view secondary-view hidden" id="view-orbit">
-        <div class="secondary-content orbit-page">
-          <p class="eyebrow">YOUR CONNECTIONS, IN MOTION</p>
-          <h1>Friend Orbit<span class="heading-dot">.</span></h1>
-          <p class="view-intro">You’re the sun. Your friends revolve around you, with the people you’ve messaged most in the closest orbits.</p>
-          <div class="orbit-summary"><span class="orbit-summary-mark" aria-hidden="true">☼</span>
-            <div><strong>Your personal solar system</strong>
-              <p>Orbit order is based on messages you sent.</p>
-            </div><span class="orbit-total" id="orbitFriendCount">0 friends</span>
-          </div>
-          <div class="orbit-controls" aria-label="Solar system controls"><span class="orbit-gesture-hint">Fixed solar system · use + / − or pinch to zoom</span>
-            <div class="orbit-control-buttons"><button type="button" data-action="orbit-zoom-out" aria-label="Zoom out" title="Zoom out">−</button><button type="button" data-action="orbit-zoom-reset" aria-label="Reset zoom" title="Reset zoom">⟳</button><button type="button" data-action="orbit-zoom-in" aria-label="Zoom in" title="Zoom in">＋</button><button type="button" class="orbit-sound-toggle" data-action="orbit-sound" aria-pressed="false">♪ Sound off</button></div>
-          </div>
-          <div class="orbit-layout">
-            <div class="orbit-cosmos" id="friendOrbit" aria-label="Friends arranged in orbit by conversation activity"></div>
-            <aside class="orbit-legend"><span class="orbit-legend-dot orbit-legend-active"></span><span>Closer planets mean more messages sent by you</span></aside>
-          </div>
-          <div class="section-heading content-heading"><span>YOUR ORBIT, BY MESSAGES SENT</span><span class="small-muted">Most sent to least sent</span></div>
-          <div class="orbit-friends" id="orbitFriends"></div>
+        <div class="page orbit-page">
+          <header class="page-head">
+            <p class="eyebrow">YOUR CONNECTIONS, IN MOTION</p>
+            <h1>Orbit</h1>
+            <p class="lede">You are the sun. Friends you spend the most time chatting with orbit closest. Tap a planet to see your story together.</p>
+          </header>
+          <div class="orbit-stage" id="friendOrbit" aria-label="Friends orbiting you, ordered by time spent chatting"></div>
+          <div class="section-title"><span>CLOSEST ORBITS</span><span class="small-muted" id="orbitFriendCount">0 friends</span></div>
+          <div class="orbit-list" id="orbitFriends"></div>
         </div>
       </section>
+
+      <!-- PROFILE -->
       <section class="view secondary-view hidden" id="view-profile">
-        <div class="secondary-content profile-page">
-          <p class="eyebrow">A LITTLE ABOUT YOU</p>
-          <h1>Your profile<span class="heading-dot">.</span></h1>
+        <div class="page profile-page">
           <div class="profile-card">
             <div class="profile-cover"></div>
-            <div class="profile-main"><span class="avatar avatar-me profile-avatar">J</span><button class="button-secondary" data-action="edit-profile">Edit profile</button>
-              <h2 id="profileName">Jamie Parker</h2>
-              <p class="profile-handle">@jamie.parker</p>
-              <p id="profileBio" class="profile-bio">Collecting little moments and long conversations.</p>
-              <div class="profile-stats"><span><strong>12</strong> friends</span><span><strong id="profileMessageCount">128</strong> messages sent</span></div>
+            <div class="profile-main">
+              <div class="profile-avatar-wrap"><span id="profileAvatar"></span><button class="avatar-edit" data-action="change-photo" aria-label="Change profile photo"><svg class="ic"><use href="#i-camera"/></svg></button></div>
+              <h2 id="profileName">You</h2>
+              <p class="profile-handle">@you</p>
+              <p id="profileBio" class="profile-bio"></p>
+              <div class="profile-stats"><span><strong id="profileFriendCount">0</strong> friends</span><span><strong id="profileMessageCount">0</strong> messages sent</span></div>
+              <button class="button-secondary" data-action="edit-profile"><svg class="ic"><use href="#i-edit"/></svg>Edit profile</button>
             </div>
           </div>
-          <div class="settings-card">
-            <div>
-              <div class="setting-icon">☆</div>
-              <div><strong>Saved messages</strong>
-                <p>Keep the messages you want to find again.</p>
-              </div>
-            </div><button class="button-secondary" type="button" data-action="view-saved-messages">View saved</button>
-          </div>
-          <div class="settings-card notification-setting">
-            <div>
-              <div class="setting-icon">♧</div>
-              <div><strong>Notifications</strong>
-                <p id="notificationStatus">Get alerts for messages, calls, and friend requests.</p>
-              </div>
-            </div><button class="button-secondary" id="enableNotifications" type="button" data-action="enable-notifications">Enable notifications</button>
-          </div>
-          <div class="settings-card">
-            <div>
-              <div class="setting-icon">♧</div>
-              <div><strong>Call notifications</strong>
-                <p>Silence incoming call alerts from ChatterX.</p>
-              </div>
-            </div><label class="toggle"><input id="muteCallsToggle" type="checkbox"><span></span></label>
-          </div>
-          <div class="settings-card">
-            <div>
-              <div class="setting-icon">◐</div>
-              <div><strong>Appearance</strong>
-                <p>Make ChatterX feel like your space.</p>
-              </div>
-            </div>
-            <div class="theme-picker"><button class="theme-option selected" data-theme="light" aria-label="Light theme">☼</button><button class="theme-option" data-theme="dark" aria-label="Dark theme">☾</button></div>
-          </div>
-          <div class="settings-card">
-            <div>
-              <div class="setting-icon">◎</div>
-              <div><strong>Friend ID visibility</strong>
-                <p>Let others find you in Discover and see your Moments. When private, only friends can see your Moments.</p>
-              </div>
-            </div><label class="toggle"><input id="publicToggle" type="checkbox" checked><span></span></label>
-          </div>
-          <div class="settings-card">
-            <div>
-              <div class="setting-icon">↪</div>
-              <div><strong>Account</strong>
-                <p>Sign out of this ChatterX account.</p>
-              </div>
-            </div><button class="text-button" data-action="signout">Sign out</button>
-          </div>
-          <div class="settings-card danger-setting">
-            <div>
-              <div class="setting-icon">↪</div>
-              <div><strong>Clear saved app data</strong>
-                <p>Remove this browser’s saved profile settings.</p>
-              </div>
-            </div><button class="text-button" data-action="reset">Reset</button>
-          </div>
+          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-star"/></svg></span><div><strong>Saved messages</strong><p>Messages you want to find again.</p></div></div><button class="button-secondary" type="button" data-action="view-saved-messages">View</button></div>
+          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-bell"/></svg></span><div><strong>Notifications</strong><p id="notificationStatus">Get alerts for messages, calls and requests.</p></div></div><button class="button-secondary" id="enableNotifications" type="button" data-action="enable-notifications">Enable</button></div>
+          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-phone"/></svg></span><div><strong>Mute call alerts</strong><p>Silence incoming call notifications.</p></div></div><label class="toggle"><input id="muteCallsToggle" type="checkbox"><span></span></label></div>
+          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-moon"/></svg></span><div><strong>Appearance</strong><p>Dark or light.</p></div></div><div class="theme-picker"><button class="theme-option" data-theme="dark" aria-label="Dark theme"><svg class="ic"><use href="#i-moon"/></svg></button><button class="theme-option" data-theme="light" aria-label="Light theme"><svg class="ic"><use href="#i-sun"/></svg></button></div></div>
+          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-globe"/></svg></span><div><strong>Public profile</strong><p>Show up in Discover and share Moments with everyone. When off, only friends see your Moments.</p></div></div><label class="toggle"><input id="publicToggle" type="checkbox" checked><span></span></label></div>
+          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-logout"/></svg></span><div><strong>Account</strong><p>Sign out of ChatterX on this device.</p></div></div><button class="button-secondary" data-action="signout">Sign out</button></div>
+          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-trash"/></svg></span><div><strong>Clear saved app data</strong><p>Remove cached data stored in this browser.</p></div></div><button class="text-button danger" data-action="reset">Reset</button></div>
         </div>
       </section>
-      <nav class="mobile-bottom-nav" aria-label="Main navigation"><button class="mobile-nav-item active" type="button" data-view="chats" aria-label="Messages"><span>▤</span><small>Messages</small></button><button class="mobile-nav-item" type="button" data-view="discover" aria-label="Discover"><span>⌕</span><small>Discover</small></button><button class="mobile-nav-item" type="button" data-view="moments" aria-label="Moments"><span>◉</span><small>Moments</small></button><button class="mobile-nav-item" type="button" data-view="capsules" aria-label="Time Capsules"><span>✧</span><small>Capsules</small></button><button class="mobile-nav-item" type="button" data-view="orbit" aria-label="Orbit"><span>◎</span><small>Orbit</small></button></nav>
+
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="bn-item active" type="button" data-view="chats" aria-label="Messages"><span class="bn-pill"><svg class="ic"><use href="#i-send"/></svg><i class="bn-dot hidden" id="bnChatDot"></i></span><small>Messages</small></button>
+        <button class="bn-item" type="button" data-view="moments" aria-label="Moments"><span class="bn-pill"><svg class="ic"><use href="#i-camera"/></svg></span><small>Moments</small></button>
+        <button class="bn-item" type="button" data-view="discover" aria-label="Discover"><span class="bn-pill"><svg class="ic"><use href="#i-search"/></svg><i class="bn-dot hidden" id="bnDiscoverDot"></i></span><small>Discover</small></button>
+        <button class="bn-item" type="button" data-view="capsules" aria-label="Capsules"><span class="bn-pill"><svg class="ic"><use href="#i-capsule"/></svg></span><small>Capsule</small></button>
+        <button class="bn-item" type="button" data-view="orbit" aria-label="Orbit"><span class="bn-pill"><svg class="ic ic-planet"><use href="#i-planet"/></svg></span><small>Orbit</small></button>
+      </nav>
     </main>
   </div>
+
   <section class="auth-screen" id="authScreen" aria-label="Sign in to ChatterX">
-    <div class="auth-card"><a class="brand auth-brand" href="/" aria-label="ChatterX"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false">
-            <path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8" />
-            <path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3" />
-            <circle cx="23.6" cy="8.1" r="2.7" />
-          </svg></span><span>Chatter<span class="brand-accent">X</span></span></a>
-      <p class="eyebrow auth-eyebrow">YOUR PEOPLE, RIGHT HERE</p>
-      <h1 id="authTitle">Welcome back<span class="heading-dot">.</span></h1>
+    <div class="auth-glow" aria-hidden="true"></div>
+    <div class="auth-card">
+      <a class="brand auth-brand" href="./" aria-label="ChatterX"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8"/><path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3"/><circle cx="23.6" cy="8.1" r="2.7"/></svg></span><span>Chatter<span class="brand-accent">X</span></span></a>
+      <h1 id="authTitle">Welcome back</h1>
       <p class="auth-copy" id="authCopy">Sign in to continue to your conversations.</p>
-      <form id="authForm" novalidate><label class="auth-label hidden" id="nameField">Your name<input id="authName" class="dialog-input" type="text" autocomplete="name" maxlength="40" placeholder="Jamie Parker"></label><label class="auth-label">Email address<input id="authEmail" class="dialog-input" type="email" autocomplete="email" required placeholder="you@example.com"></label><label class="auth-label">Password<input id="authPassword" class="dialog-input" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters"></label>
-        <p class="auth-error" id="authError" role="alert"></p><button class="button-primary auth-submit" id="authSubmit" type="submit">Sign in</button>
-      </form><button class="auth-link" id="forgotPassword" type="button">Forgot password?</button>
+      <form id="authForm" novalidate>
+        <label class="auth-label hidden" id="nameField">Your name<input id="authName" class="dialog-input" type="text" autocomplete="name" maxlength="40" placeholder="Your name"></label>
+        <label class="auth-label">Email address<input id="authEmail" class="dialog-input" type="email" autocomplete="email" required placeholder="you@example.com"></label>
+        <label class="auth-label">Password<input id="authPassword" class="dialog-input" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters"></label>
+        <p class="auth-error" id="authError" role="alert"></p>
+        <button class="button-primary auth-submit" id="authSubmit" type="submit">Sign in</button>
+      </form>
+      <button class="auth-link" id="forgotPassword" type="button">Forgot password?</button>
       <p class="auth-switch"><span id="authSwitchText">New to ChatterX?</span> <button id="authModeToggle" type="button">Create an account</button></p>
     </div>
   </section>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
   <section class="call-overlay hidden" id="callOverlay" aria-label="Call" aria-live="polite">
     <div class="call-window">
       <p class="eyebrow">CHATTERX CALL</p>
       <h2 id="callTitle">Call</h2>
       <p class="call-status" id="callStatus">Connecting…</p>
       <div class="call-tiles" id="callTiles"></div>
-      <div class="call-controls"><button type="button" class="button-secondary hidden" id="callAccept" data-call-action="accept">Answer</button><button type="button" class="button-secondary" id="callMute" data-call-action="mute">Mute mic</button><button type="button" class="button-secondary hidden" id="callCamera" data-call-action="camera">Turn camera off</button><button type="button" class="button-primary call-end" id="callHangup" data-call-action="hangup">End call</button></div>
+      <div class="call-controls">
+        <button type="button" class="button-secondary hidden" id="callAccept" data-call-action="accept">Answer</button>
+        <button type="button" class="button-secondary" id="callMute" data-call-action="mute">Mute mic</button>
+        <button type="button" class="button-secondary hidden" id="callCamera" data-call-action="camera">Turn camera off</button>
+        <button type="button" class="button-primary call-end" id="callHangup" data-call-action="hangup">End call</button>
+      </div>
       <p class="call-footnote">Allow camera and microphone access when your browser asks.</p>
     </div>
   </section>
+
   <dialog class="app-dialog" id="appDialog">
-    <form method="dialog" id="dialogForm"><button type="button" class="dialog-close" aria-label="Back" title="Back" data-action="dialog-back">←</button>
+    <form method="dialog" id="dialogForm" onsubmit="return false">
+      <button type="button" class="dialog-close" aria-label="Close" data-action="dialog-back"><svg class="ic"><use href="#i-x"/></svg></button>
       <div id="dialogContent"></div>
     </form>
   </dialog>
-  <input id="attachmentInput" type="file" accept="image/*,video/*,audio/*" class="hidden" /><input id="momentMediaInput" type="file" accept="image/*,video/*" class="hidden" />
+
+  <input id="attachmentInput" type="file" accept="image/*,video/*,audio/*" class="hidden" />
+  <input id="momentMediaInput" type="file" accept="image/*,video/*" class="hidden" />
+  <input id="photoInput" type="file" accept="image/*" class="hidden" />
+
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="media-config.js" defer></script>
   <script src="calls.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="social.js" defer></script>
   <script src="capsule.js" defer></script>
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"642255d447fd46dbbcd67f3ff9dbdf59","spa":2}' crossorigin="anonymous"></script>
 </body>
-
 </html>

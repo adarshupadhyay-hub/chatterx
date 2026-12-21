@@ -1,12 +1,8 @@
-/* ChatterX application: authentication, local preview, chats, friends, Moments and settings. */
+/* ChatterX core: utilities, profiles, auth, chats, messages, friends and settings. */
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;'
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 } [character]));
 const firebaseConfig = {
   apiKey: 'AIzaSyCzrz9vFZCg0tiiNWsRMCn5GRuiumlN9qY',
@@ -18,106 +14,192 @@ const firebaseConfig = {
   measurementId: 'G-1XJQ5YHCP5'
 };
 const seed = {
-  name: 'Jamie Parker',
-  theme: 'light',
-  publicId: true,
+  name: '', theme: 'dark', publicId: true, photoURL: '',
   bio: 'Collecting little moments and long conversations.',
-  messageCount: 0,
-  conversations: [],
-  people: [],
-  moments: [],
-  pinned: [],
-  saved: [],
-  muteCalls: false
+  messageCount: 0, conversations: [], people: [], pinned: [], saved: [],
+  lastRead: {}, orbit: {}, muteCalls: false
 };
-let state = null,
-  currentUser = null,
-  db = null,
-  auth = null;
-let selectedId = null,
-  filter = 'all',
-  toastTimer = null,
-  chatStop = null;
-let orbitZoom = 1,
-  orbitAudioContext = null,
-  orbitOscillator = null,
-  orbitGain = null;
-let subscriptions = [],
-  activeUpload = null,
-  pendingReply = '',
-  momentRelayPrompt = '';
+let state = null, currentUser = null, db = null, auth = null;
+let selectedId = null, filter = 'all', toastTimer = null, chatStop = null, presenceStop = null, presenceTimer = null;
+let subscriptions = [], pendingReply = '', editingMessageId = null;
+const profiles = new Map();
+const ME = () => currentUser?.uid || '';
 
+/* ---------- small helpers ---------- */
 function toast(message) {
   const node = $('#toast');
   if (!node) return;
   node.textContent = message;
   node.classList.add('visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => node.classList.remove('visible'), 3000);
+  toastTimer = setTimeout(() => node.classList.remove('visible'), 3200);
 }
-
 function initials(name = '') {
   return String(name).trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || '?';
 }
-
 function safeDate(value) {
-  return value?.toDate ? value.toDate() : value ? new Date(value) : new Date();
+  if (!value) return new Date();
+  if (value.toDate) return value.toDate();
+  if (typeof value === 'object' && value.seconds) return new Date(value.seconds * 1000);
+  return new Date(value);
 }
-
+function tsMs(value) {
+  if (!value) return 0;
+  if (value.toMillis) return value.toMillis();
+  if (typeof value === 'object' && value.seconds) return value.seconds * 1000;
+  const n = typeof value === 'number' ? value : new Date(value).getTime();
+  return Number.isFinite(n) ? n : 0;
+}
+function timeAgo(value) {
+  const d = safeDate(value), s = Math.max(0, (Date.now() - d.getTime()) / 1000);
+  if (s < 45) return 'just now';
+  if (s < 3600) return Math.round(s / 60) + 'm ago';
+  if (s < 86400) return Math.round(s / 3600) + 'h ago';
+  if (s < 604800) return Math.round(s / 86400) + 'd ago';
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+function shortTime(value) {
+  const d = safeDate(value), now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  if (now - d < 6 * 86400000) return d.toLocaleDateString([], { weekday: 'short' });
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+function dayLabel(date) {
+  const now = new Date(), y = new Date(Date.now() - 86400000);
+  if (date.toDateString() === now.toDateString()) return 'Today';
+  if (date.toDateString() === y.toDateString()) return 'Yesterday';
+  return date.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
+}
+function fmtDuration(sec) {
+  sec = Math.max(0, Math.round(sec));
+  if (sec < 60) return sec + ' sec';
+  const m = Math.floor(sec / 60);
+  if (m < 60) return m + ' min';
+  const h = Math.floor(m / 60), rm = m % 60;
+  return rm && h < 100 ? `${h}h ${rm}m` : `${h}h`;
+}
+function cdn(url, transform) {
+  if (!url || !transform || !/res\.cloudinary\.com\/.+\/image\/upload\//.test(url)) return url || '';
+  return url.replace('/upload/', `/upload/${transform}/`);
+}
+function avatar(name, photo, cls = '') {
+  const img = photo ? `<img src="${esc(cdn(photo, 'c_fill,g_face,w_200,h_200,q_auto,f_auto'))}" alt="" loading="lazy" onerror="this.remove()">` : '';
+  return `<span class="avatar ${cls}"><b>${esc(initials(name))}</b>${img}</span>`;
+}
+function icon(name, cls = '') {
+  return `<svg class="ic ${cls}"><use href="#i-${name}"/></svg>`;
+}
 function showDialog(content) {
   $('#dialogContent').innerHTML = content;
   const dialog = $('#appDialog');
   if (!dialog.open) dialog.showModal();
 }
-
 function closeDialog() {
   if ($('#appDialog').open) $('#appDialog').close();
 }
 
+/* ---------- media (Cloudinary) ---------- */
+function compressImage(file, max = 1600, quality = .82) {
+  return new Promise(resolve => {
+    if (!file.type.startsWith('image/') || file.type === 'image/gif' || file.size < 350 * 1024) return resolve(file);
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, max / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      canvas.toBlob(blob => {
+        URL.revokeObjectURL(url);
+        resolve(blob && blob.size < file.size ? new File([blob], file.name.replace(/\.\w+$/, '') + '.jpg', { type: 'image/jpeg' }) : file);
+      }, 'image/jpeg', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+function uploadToCloudinary(file, onProgress) {
+  const config = window.CHATTERX_MEDIA_CONFIG || {};
+  if (!config.cloudName || !config.uploadPreset) return Promise.reject(new Error('Uploads are not set up. Add your Cloudinary details in media-config.js.'));
+  if (file.size > 25 * 1024 * 1024) return Promise.reject(new Error('Please choose a file smaller than 25 MB.'));
+  const kind = file.type.startsWith('video/') || file.type.startsWith('audio/') ? 'video' : 'image';
+  return compressImage(file).then(prepared => new Promise((resolve, reject) => {
+    const body = new FormData();
+    body.append('file', prepared);
+    body.append('upload_preset', config.uploadPreset);
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/${kind}/upload`);
+    xhr.upload.onprogress = event => { if (event.lengthComputable && onProgress) onProgress(event.loaded / event.total); };
+    xhr.onload = () => {
+      let result = {};
+      try { result = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300 && result.secure_url) resolve({ url: result.secure_url, type: file.type.startsWith('audio/') ? 'audio' : kind });
+      else reject(new Error(result.error?.message || 'Upload failed. Check that your Cloudinary upload preset is unsigned.'));
+    };
+    xhr.onerror = () => reject(new Error('Upload failed. Check your connection.'));
+    xhr.send(body);
+  }));
+}
+function uploadWithToast(file, label = 'Uploading') {
+  return uploadToCloudinary(file, p => toast(`${label}… ${Math.round(p * 100)}%`));
+}
 function renderMedia(url, type = 'image') {
   if (!url) return '';
-  if (type === 'video') return `<video controls preload="metadata" src="${esc(url)}"></video>`;
+  if (type === 'video') return `<video controls playsinline preload="metadata" src="${esc(url)}"></video>`;
   if (type === 'audio') return `<audio controls preload="metadata" src="${esc(url)}"></audio>`;
-  return `<img src="${esc(url)}" alt="Shared media" loading="lazy">`;
-}
-async function uploadToCloudinary(file) {
-  const config = window.CHATTERX_MEDIA_CONFIG || {};
-  if (!config.cloudName || !config.uploadPreset) throw new Error('Photo and file uploads are not configured yet.');
-  if (file.size > 25 * 1024 * 1024) throw new Error('Please choose a file smaller than 25 MB.');
-  const kind = file.type.startsWith('video/') || file.type.startsWith('audio/') ? 'video' : 'image';
-  const body = new FormData();
-  body.append('file', file);
-  body.append('upload_preset', config.uploadPreset);
-  const response = await fetch(`https://api.cloudinary.com/v1_1/${encodeURIComponent(config.cloudName)}/${kind}/upload`, {
-    method: 'POST',
-    body
-  });
-  const result = await response.json();
-  if (!response.ok || !result.secure_url) throw new Error(result.error?.message || 'Media upload failed.');
-  return {
-    url: result.secure_url,
-    type: file.type.startsWith('audio/') ? 'audio' : kind
-  };
+  return `<a class="media-link" href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(cdn(url, 'w_900,c_limit,q_auto,f_auto'))}" alt="Shared photo" loading="lazy"></a>`;
 }
 
+/* ---------- profiles ---------- */
+function nameOf(uid, fallback = 'Friend') {
+  if (uid && uid === ME()) return state?.name || 'You';
+  const p = profiles.get(uid);
+  return (p && p.name) || fallback;
+}
+function photoOf(uid) {
+  if (uid && uid === ME()) return state?.photoURL || '';
+  return profiles.get(uid)?.photoURL || '';
+}
+async function loadProfiles(uids) {
+  if (!db) return;
+  const need = [...new Set(uids)].filter(uid => uid && uid !== ME() && !profiles.has(uid));
+  if (!need.length) return;
+  need.forEach(uid => profiles.set(uid, { id: uid }));
+  await Promise.all(need.map(async uid => {
+    try {
+      const snap = await db.collection('users').doc(uid).get();
+      profiles.set(uid, { id: uid, ...(snap.data() || {}) });
+    } catch {
+      profiles.set(uid, { id: uid });
+    }
+  }));
+  redrawAll();
+}
+function redrawAll() {
+  if (!state) return;
+  drawChats();
+  if (selectedId) drawMessages(false);
+  if (typeof socialRedraw === 'function') socialRedraw();
+  if (window.Capsules) window.Capsules.render();
+}
+
+/* ---------- persistence ---------- */
 function save() {
   if (!state || !currentUser) return;
   try {
-    localStorage.setItem(`chatterx-state-${currentUser.uid}`, JSON.stringify(state));
+    const copy = { ...state, conversations: state.conversations.map(({ messages, ...rest }) => rest) };
+    localStorage.setItem(`chatterx-state-${currentUser.uid}`, JSON.stringify(copy));
   } catch (error) {
     console.warn('Could not save app data:', error);
   }
 }
-
 function stopSubscriptions() {
-  subscriptions.forEach(stop => {
-    try {
-      stop();
-    } catch {}
-  });
+  subscriptions.forEach(stop => { try { stop(); } catch {} });
   subscriptions = [];
-  chatStop?.();
-  chatStop = null;
+  chatStop?.(); chatStop = null;
+  presenceStop?.(); presenceStop = null;
+  clearInterval(presenceTimer);
+  if (typeof socialStop === 'function') socialStop();
   window.Capsules?.stop();
   window.ChatterCalls?.stop();
 }
@@ -125,61 +207,148 @@ function stopSubscriptions() {
 function restoreState(user) {
   stopSubscriptions();
   currentUser = user;
+  profiles.clear();
+  selectedId = null;
   let saved = null;
-  try {
-    saved = JSON.parse(localStorage.getItem(`chatterx-state-${user.uid}`) || 'null');
-  } catch {}
-  state = {
-    ...JSON.parse(JSON.stringify(seed)),
-    ...(saved || {})
-  };
-  ['conversations', 'people', 'moments', 'pinned', 'saved'].forEach(key => {
-    if (!Array.isArray(state[key])) state[key] = [];
-  });
-  state.name = user.displayName || user.email?.split('@')[0] || state.name;
+  try { saved = JSON.parse(localStorage.getItem(`chatterx-state-${user.uid}`) || 'null'); } catch {}
+  state = { ...JSON.parse(JSON.stringify(seed)), ...(saved || {}) };
+  ['conversations', 'people', 'pinned', 'saved'].forEach(key => { if (!Array.isArray(state[key])) state[key] = []; });
+  if (!state.lastRead || typeof state.lastRead !== 'object') state.lastRead = {};
+  if (!state.orbit || typeof state.orbit !== 'object') state.orbit = {};
+  state.name = user.displayName || state.name || user.email?.split('@')[0] || 'You';
   state.email = user.email || '';
   $('#appShell').classList.remove('hidden');
   $('#authScreen').classList.add('hidden');
-  document.documentElement.dataset.theme = state.theme === 'dark' ? 'dark' : 'light';
-  $$('.theme-option').forEach(button => button.classList.toggle('selected', button.dataset.theme === state.theme));
+  applyTheme(state.theme);
   $('#muteCallsToggle').checked = !!state.muteCalls;
-  try {
-    history.replaceState({
-      chatterxApp: true,
-      view: 'chats',
-      chatId: null
-    }, '');
-  } catch {}
+  try { history.replaceState({ chatterxApp: true, view: 'chats', chatId: null }, ''); } catch {}
+  switchView('chats', false);
   drawProfile();
   drawChats();
-  drawStories();
-  drawMoments();
-  renderPeople(state.people);
-  drawOrbit();
-  if (!user.isPreview && db) {
-    setupProfile().catch(error => {
-      console.warn('Profile setup:', error);
-      toast('Your profile could not sync right now.');
-    });
-    loadCloudChats();
-    loadFriends();
-    loadFriendRequests();
-    loadMoments();
-    window.Capsules?.start();
-    window.ChatterCalls?.init({
-      database: db,
-      getUser: () => currentUser,
-      getChat,
-      notify: toast,
-      isCallMuted: () => !!state?.muteCalls,
-      notifyIncomingCall: data => incomingCallNotice(data)
-    });
-    startPresence();
-  }
+  setupProfile().catch(error => {
+    console.warn('Profile setup:', error);
+    toast('Your profile could not sync right now.');
+  });
+  listenChats();
+  listenFriends();
+  listenFriendRequests();
+  startPresence();
+  if (typeof socialStart === 'function') socialStart();
+  window.Capsules?.start();
+  window.ChatterCalls?.init({
+    database: db,
+    getUser: () => currentUser,
+    getChat,
+    notify: toast,
+    isCallMuted: () => !!state?.muteCalls,
+    notifyIncomingCall: data => incomingCallNotice(data)
+  });
+}
+function applyTheme(theme) {
+  state.theme = theme === 'light' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = state.theme;
+  $$('.theme-option').forEach(button => button.classList.toggle('selected', button.dataset.theme === state.theme));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'light' ? '#f4f5fb' : '#0a1128');
 }
 
+/* ---------- chat model ---------- */
 function getChat(id = selectedId) {
   return state?.conversations.find(chat => chat.id === id || chat.firestoreId === id) || null;
+}
+function chatName(chat) {
+  if (chat.group) return chat.groupName || 'Group';
+  return nameOf(chat.otherId, chat.memberNames?.[chat.otherId] || 'Friend');
+}
+function chatAvatar(chat, cls = '') {
+  if (chat.group) return `<span class="avatar group ${cls}">${icon('users')}</span>`;
+  return avatar(chatName(chat), photoOf(chat.otherId), cls);
+}
+function isUnread(chat) {
+  return !!chat.lastSenderId && chat.lastSenderId !== ME() && chat.id !== selectedId && (chat.updatedAt || 0) > (state.lastRead[chat.id] || 0);
+}
+function markRead(chat) {
+  if (!chat) return;
+  state.lastRead[chat.id] = Math.max(Date.now(), chat.updatedAt || 0);
+  save();
+  updateBadges();
+}
+function updateBadges() {
+  const unread = state.conversations.filter(isUnread).length;
+  const sidebar = $('#sidebarUnread');
+  sidebar.textContent = unread; sidebar.classList.toggle('hidden', !unread);
+  $('#bnChatDot').classList.toggle('hidden', !unread);
+  const requests = (state.requests || []).length;
+  const badge = $('#requestBadge');
+  badge.textContent = requests; badge.classList.toggle('hidden', !requests);
+  $('#bnDiscoverDot').classList.toggle('hidden', !requests);
+  document.title = unread ? `(${unread}) ChatterX` : 'ChatterX — Conversations, closer.';
+}
+
+function listenChats() {
+  if (!db) return;
+  let first = true;
+  const stop = db.collection('chats').where('participants', 'array-contains', ME()).onSnapshot(snapshot => {
+    const byId = new Map(state.conversations.map(chat => [chat.firestoreId, chat]));
+    const alerts = [];
+    const next = snapshot.docs.map(doc => {
+      const data = doc.data() || {};
+      const chat = byId.get(doc.id) || { id: doc.id, firestoreId: doc.id, messages: [] };
+      const prevUpdated = chat.updatedAt || 0;
+      const group = data.type === 'group' || data.group === true;
+      const updatedAt = tsMs(data.updatedAt) || prevUpdated || 0;
+      Object.assign(chat, {
+        cloud: true, group,
+        otherId: group ? null : (data.participants || []).find(uid => uid !== ME()) || null,
+        members: data.participants || [], admins: data.admins || [],
+        memberNames: data.memberNames || {}, groupName: data.name || '',
+        lastMessage: data.lastMessage || '', lastSenderId: data.lastSenderId || '', updatedAt
+      });
+      if (!first && byId.has(doc.id) && updatedAt > prevUpdated && chat.lastSenderId && chat.lastSenderId !== ME() && chat.id !== selectedId) alerts.push(chat);
+      return chat;
+    });
+    first = false;
+    // keep a just-created chat that the server has not echoed yet
+    const pendingChat = state.conversations.filter(chat => chat.cloud && !next.some(item => item.firestoreId === chat.firestoreId) && Date.now() - (chat.updatedAt || 0) < 15000);
+    state.conversations = next.concat(pendingChat);
+    loadProfiles(next.filter(chat => chat.otherId).map(chat => chat.otherId));
+    alerts.forEach(notifyMessage);
+    drawChats();
+    updateBadges();
+    if (typeof socialRedraw === 'function') socialRedraw();
+  }, error => {
+    console.error('Could not load chats:', error);
+    toast('Could not load chats. Check your connection and Firestore rules.');
+  });
+  subscriptions.push(stop);
+}
+
+let audioCtx = null;
+function chime() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = audioCtx.currentTime;
+    [660, 880].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+      osc.type = 'sine'; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0, t + i * .12);
+      gain.gain.linearRampToValueAtTime(.07, t + i * .12 + .02);
+      gain.gain.exponentialRampToValueAtTime(.0001, t + i * .12 + .3);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t + i * .12); osc.stop(t + i * .12 + .32);
+    });
+  } catch {}
+}
+function notifyMessage(chat) {
+  const title = chatName(chat), body = chat.lastMessage || 'New message';
+  chime();
+  if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+    try {
+      const n = new Notification(title, { body, icon: 'icon.svg', tag: chat.id });
+      n.onclick = () => { window.focus(); switchView('chats'); openChat(chat.id); n.close(); };
+      return;
+    } catch {}
+  }
+  toast(`${title}: ${body}`);
 }
 
 function drawChats() {
@@ -188,262 +357,327 @@ function drawChats() {
   if (!list) return;
   const query = ($('#chatSearch')?.value || '').trim().toLowerCase();
   const chats = state.conversations.filter(chat => {
-    const matchesSearch = !query || `${chat.name || ''} ${chat.lastMessage || ''}`.toLowerCase().includes(query);
-    const matchesFilter = filter === 'all' || (filter === 'unread' ? chat.unread > 0 : filter === 'groups' ? chat.group : true);
+    const matchesSearch = !query || `${chatName(chat)} ${chat.lastMessage || ''}`.toLowerCase().includes(query);
+    const matchesFilter = filter === 'all' || (filter === 'unread' ? isUnread(chat) : chat.group);
     return matchesSearch && matchesFilter;
-  });
+  }).sort((a, b) => (state.pinned.includes(b.id) - state.pinned.includes(a.id)) || (b.updatedAt || 0) - (a.updatedAt || 0));
   $('#allCount').textContent = state.conversations.length;
-  $('#sidebarUnread').textContent = state.conversations.reduce((total, chat) => total + (chat.unread || 0), 0);
-  const pinned = state.conversations.filter(chat => state.pinned.includes(chat.id));
-  const pinMarkup = pinned.map(chat => `<button class="pinned-person" data-chat-id="${esc(chat.id)}" title="${esc(chat.name)}"><span class="avatar">${esc(initials(chat.name))}</span><small>${esc(chat.name.split(' ')[0])}</small></button>`).join('');
-  $('#pinnedList').innerHTML = pinMarkup;
-  $('#mobilePinnedList').innerHTML = pinMarkup;
-  list.innerHTML = chats.map(chat => `<button class="conversation-item ${chat.id === selectedId ? 'active' : ''}" data-chat-id="${esc(chat.id)}"><span class="avatar">${esc(initials(chat.name))}</span><span class="conversation-copy"><strong>${esc(chat.name)}</strong><small>${esc(chat.lastMessage || 'Say hello')}</small></span>${chat.unread ? `<span class="conversation-unread">${chat.unread}</span>` : ''}</button>`).join('') || `<div class="conversation-empty"><strong>${query ? 'No conversations found' : 'No conversations yet'}</strong><p>${query ? 'Try another search.' : 'Start a conversation with someone.'}</p>${!query ? '<button class="button-primary" data-action="new-chat">Start a conversation ＋</button>' : ''}</div>`;
-  if (!selectedId || !getChat()) {
-    selectedId = null;
-    $('#activeChat').classList.add('hidden');
-    $('#chatEmpty').classList.remove('hidden');
-  }
+  list.innerHTML = chats.map(chat => {
+    const unread = isUnread(chat);
+    const preview = chat.lastMessage ? `${chat.lastSenderId === ME() ? 'You: ' : ''}${chat.lastMessage}` : 'Say hello 👋';
+    return `<button class="conversation-item ${chat.id === selectedId ? 'active' : ''} ${unread ? 'unread' : ''}" data-chat-id="${esc(chat.id)}">${chatAvatar(chat)}<span class="conversation-copy"><span class="conversation-top"><strong>${esc(chatName(chat))}</strong><time>${chat.updatedAt ? esc(shortTime(chat.updatedAt)) : ''}</time></span><span class="conversation-bottom"><small>${esc(preview)}</small>${state.pinned.includes(chat.id) ? `<span class="pin-mark">${icon('pin')}</span>` : ''}${unread ? '<span class="conversation-unread"></span>' : ''}</span></span></button>`;
+  }).join('') || `<div class="conversation-empty"><strong>${query ? 'No conversations found' : 'No conversations yet'}</strong><p>${query ? 'Try another search.' : 'Start chatting with one of your friends.'}</p>${!query ? '<button class="button-primary" data-action="new-chat">Start a conversation</button>' : ''}</div>`;
+  if (selectedId && !getChat()) { selectedId = null; hideChat(); }
 }
 
-function drawStories() {
-  const strip = $('#storyStrip');
-  if (!strip) return;
-  const moments = state?.moments || [];
-  strip.innerHTML = `<button class="story-add" data-action="new-moment"><span class="story-plus">＋</span><small>Your moment</small></button>${moments.slice(0, 8).map(item => `<button class="story-person" data-moment-id="${esc(item.id || '')}"><span class="story-ring"><span class="avatar">${esc(initials(item.name || item.authorName || 'Friend'))}</span></span><small>${esc((item.name || item.authorName || 'Friend').split(' ')[0])}</small></button>`).join('')}`;
-}
-
-function drawMoments() {
-  const feed = $('#momentsFeed');
-  if (!feed) return;
-  const items = state?.moments || [];
-  feed.innerHTML = items.length ? items.map(item => {
-    const created = safeDate(item.createdAt);
-    const mine = item.authorId === currentUser?.uid || item.local;
-    const media = renderMedia(item.mediaUrl || item.image, item.mediaType || 'image');
-    const replies = (item.comments || item.relayEntries || []).map(reply => `<p class="moment-reply"><strong>${esc(reply.name || 'Friend')}:</strong> ${esc(reply.text || '')}</p>`).join('');
-    return `<article class="moment-card" data-moment-card="${esc(item.id || '')}"><header class="moment-card-head"><span class="avatar">${esc(initials(item.name || item.authorName || 'Friend'))}</span><div><strong>${esc(item.name || item.authorName || 'Friend')}</strong><small>${esc(created.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }))}</small></div>${mine ? `<button class="icon-button mini" aria-label="Delete Moment" data-action="delete-moment" data-id="${esc(item.id || '')}">•••</button>` : ''}</header>${item.isRelay ? `<div class="relay-prompt">${esc(item.prompt || '')}</div>` : ''}${item.text ? `<p>${esc(item.text)}</p>` : ''}${media}${replies ? `<div class="moment-replies">${replies}</div>` : ''}<footer class="moment-card-actions"><button type="button" data-action="moment-like" data-id="${esc(item.id || '')}">${item.liked ? '♥ Liked' : '♡ Like'}${item.likes ? ` · ${item.likes}` : ''}</button><button type="button" data-action="moment-comment" data-id="${esc(item.id || '')}">Reply${item.comments?.length ? ` · ${item.comments.length}` : ''}</button>${item.isRelay ? `<button type="button" data-action="relay-join" data-id="${esc(item.id || '')}">Add to relay</button>` : ''}</footer></article>`;
-  }).join('') : '<div class="moment-empty">No Moments yet. Share a little piece of your day.</div>';
-}
-
-function drawProfile() {
-  if (!state) return;
-  $('#sidebarName').textContent = state.name;
-  $('#profileName').textContent = state.name;
-  $('#profileBio').textContent = state.bio || '';
-  $('#profileMessageCount').textContent = state.messageCount || 0;
-  $('#friendId').textContent = currentUser?.isPreview ? 'PREVIEW' : (state.friendId || 'Setting up…');
-  $('#publicToggle').checked = state.publicId !== false;
-  const handle = $('.profile-handle');
-  if (handle) handle.textContent = currentUser?.isPreview ? '@preview' : `@${(state.name || 'friend').toLowerCase().trim().replace(/\s+/g, '.')}`;
-}
-
-function messageMarkup(message) {
-  const mine = message.senderId === currentUser?.uid || message.from === 'me';
-  const body = message.messageKind === 'mystery' ? (message.openedBy?.includes(currentUser?.uid) ? esc(message.text || 'A little surprise') : `<button type="button" class="mystery-open" data-action="open-mystery" data-id="${esc(message.id || '')}">🎁 Tap to open</button>`) : esc(message.text || '');
+/* ---------- messages ---------- */
+function messageMarkup(message, { mine, grouped, chat, prevName }) {
+  const kind = message.messageKind;
+  let body;
+  if (kind === 'mystery') {
+    const opened = mine || message.openedBy?.includes(ME());
+    body = opened ? esc(message.text || 'A little surprise') : `<button type="button" class="mystery-open" data-action="open-mystery" data-id="${esc(message.id)}">${icon('gift')} Tap to open</button>`;
+  } else body = esc(message.text || '').replace(/\n/g, '<br>');
   const media = renderMedia(message.mediaUrl || message.image, message.mediaType || (message.image ? 'image' : ''));
-  const time = message.createdAt ? safeDate(message.createdAt).toLocaleTimeString([], {
-    hour: 'numeric',
-    minute: '2-digit'
-  }) : (message.time || '');
-  return `<div class="message-row ${mine ? 'mine' : ''}" data-message-id="${esc(message.id || '')}"><div class="message-bubble">${body}${media}${message.reply ? `<small class="message-reply">↪ ${esc(message.reply)}</small>` : ''}${message.messageKind === 'pulse' ? `<div class="pulse-pattern">${(message.pulsePattern || []).map(n => `<i style="height:${Math.max(5, Number(n) * 4)}px"></i>`).join('')}</div>` : ''}</div><small>${esc(time)}${message.editedAt ? ' · edited' : ''}</small><div class="message-actions"><button type="button" data-action="reply-message" data-id="${esc(message.id || '')}" title="Reply">↩</button><button type="button" data-action="save-message" data-id="${esc(message.id || '')}" title="Save">☆</button>${mine ? `<button type="button" data-action="edit-message" data-id="${esc(message.id || '')}" title="Edit">✎</button>` : ''}</div></div>`;
+  const time = message.createdAt ? safeDate(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
+  const showName = chat.group && !mine && !grouped;
+  const pulse = kind === 'pulse' ? `<button type="button" class="pulse-pattern" data-action="play-pulse" data-pattern="${esc((message.pulsePattern || []).join(','))}" aria-label="Play pulse">${(message.pulsePattern || []).map(n => `<i style="height:${Math.max(6, Number(n) * 4)}px"></i>`).join('')}</button>` : '';
+  const hasText = kind === 'pulse' ? false : !!body;
+  const avatarCell = chat.group && !mine ? `<span class="msg-avatar">${grouped ? '' : avatar(message.senderName || nameOf(message.senderId), photoOf(message.senderId), 'xs')}</span>` : '';
+  return `<div class="message-row ${mine ? 'mine' : 'theirs'} ${grouped ? 'grouped' : ''}" data-message-id="${esc(message.id)}">${avatarCell}<div class="message-col">${showName ? `<small class="sender-name">${esc(message.senderName || nameOf(message.senderId))}</small>` : ''}<div class="message-bubble ${media && !hasText ? 'media-only' : ''}">${message.reply ? `<span class="message-reply">${icon('reply')}${esc(message.reply)}</span>` : ''}${hasText ? `<span class="message-text">${body}</span>` : ''}${media}${pulse}<span class="message-meta">${esc(time)}${message.editedAt ? ' · edited' : ''}</span></div><div class="message-actions"><button type="button" data-action="reply-message" data-id="${esc(message.id)}" title="Reply">${icon('reply')}</button><button type="button" data-action="copy-message" data-id="${esc(message.id)}" title="Copy">${icon('copy')}</button><button type="button" data-action="save-message" data-id="${esc(message.id)}" title="Save">${icon('star')}</button>${mine && !media ? `<button type="button" data-action="edit-message" data-id="${esc(message.id)}" title="Edit">${icon('edit')}</button>` : ''}</div></div></div>`;
 }
 
-function drawMessages() {
+function drawChatHeader(chat) {
+  $('#chatTitle').textContent = chatName(chat);
+  $('#chatAvatar').innerHTML = chatAvatar(chat);
+  let subtitle = '';
+  if (chat.group) subtitle = `${chat.members?.length || 0} members`;
+  else if (chat.online) subtitle = 'Online';
+  else if (chat.lastSeen) subtitle = `Last seen ${timeAgo(chat.lastSeen)}`;
+  else subtitle = 'Direct message';
+  const node = $('#chatSubtitle');
+  node.textContent = subtitle;
+  node.classList.toggle('is-online', !!chat.online && !chat.group);
+}
+
+function drawMessages(stick = true) {
   const chat = getChat();
   if (!chat) return;
-  $('#chatTitle').textContent = chat.name;
-  $('#chatAvatar').textContent = initials(chat.name);
-  $('#chatSubtitle').textContent = chat.online ? 'Online now' : (chat.group ? 'Group conversation' : 'Conversation');
-  $('#messageStream').innerHTML = (chat.messages || []).map(messageMarkup).join('') || '<div class="message-empty">This is the beginning of something good. Say hello ✨</div>';
-  $('#messagesArea').scrollTop = $('#messagesArea').scrollHeight;
+  drawChatHeader(chat);
+  const area = $('#messagesArea');
+  const nearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 160;
+  let html = '', lastDay = '', prev = null;
+  (chat.messages || []).forEach(message => {
+    const when = message.createdAt ? safeDate(message.createdAt) : new Date();
+    const day = when.toDateString();
+    if (day !== lastDay) { html += `<div class="day-divider"><span>${esc(dayLabel(when))}</span></div>`; lastDay = day; prev = null; }
+    const mine = message.senderId === ME();
+    const grouped = !!prev && prev.senderId === message.senderId && (when - safeDate(prev.createdAt)) < 5 * 60000;
+    html += messageMarkup(message, { mine, grouped, chat });
+    prev = message;
+  });
+  $('#messageStream').innerHTML = html || '<div class="message-empty"><span>👋</span><p>This is the beginning of something good.<br>Say hello!</p></div>';
+  if (stick || nearBottom) area.scrollTop = area.scrollHeight;
 }
 
-function openChat(id) {
+function showChat(id) {
   const chat = getChat(id);
   if (!chat) return;
   selectedId = chat.id;
-  chat.unread = 0;
+  markRead(chat);
   $('#activeChat').classList.remove('hidden');
   $('#chatEmpty').classList.add('hidden');
   $('#conversationPanel').classList.add('chat-open');
   $('#appShell').classList.add('chat-active');
-  $('#mobileHeader').classList.add('has-back');
   drawMessages();
   drawChats();
-  chatStop?.();
-  chatStop = null;
-  if (chat.cloud && chat.firestoreId && db && !currentUser?.isPreview) listenToMessages(chat);
-  try {
-    history.pushState({
-      chatterxApp: true,
-      view: 'chats',
-      chatId: chat.id
-    }, '');
-  } catch {}
-  $('#messageInput').focus();
+  chatStop?.(); chatStop = null;
+  presenceStop?.(); presenceStop = null;
+  if (chat.cloud && chat.firestoreId && db) {
+    listenToMessages(chat);
+    if (!chat.group && chat.otherId) watchPresence(chat);
+  }
+  if (typeof chatTimeStart === 'function') chatTimeStart(chat);
+  if (window.matchMedia('(pointer:fine)').matches) $('#messageInput').focus();
 }
-
-function closeChat() {
+function hideChat() {
+  chatStop?.(); chatStop = null;
+  presenceStop?.(); presenceStop = null;
+  if (typeof chatTimeStop === 'function') chatTimeStop();
   selectedId = null;
-  chatStop?.();
-  chatStop = null;
   $('#conversationPanel').classList.remove('chat-open');
   $('#appShell').classList.remove('chat-active');
   $('#activeChat').classList.add('hidden');
   $('#chatEmpty').classList.remove('hidden');
-  $('#mobileHeader').classList.remove('has-back');
-  drawChats();
+  $('#composerMenu').classList.add('hidden');
+  $('#emojiPanel').classList.add('hidden');
+}
+function openChat(id) {
+  const chat = getChat(id);
+  if (!chat) return;
+  if (selectedId !== chat.id) {
+    try { history.pushState({ chatterxApp: true, view: 'chats', chatId: chat.id }, ''); } catch {}
+  }
+  showChat(chat.id);
+}
+function closeChat() {
+  if (history.state?.chatId) history.back();
+  else { hideChat(); drawChats(); }
 }
 
+function listenToMessages(chat) {
+  const id = chat.id;
+  chatStop = db.collection('chats').doc(chat.firestoreId).collection('messages').orderBy('createdAt').limitToLast(200).onSnapshot(snapshot => {
+    const target = getChat(id);
+    if (!target) return;
+    target.messages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    if (selectedId === id) {
+      const last = target.messages[target.messages.length - 1];
+      if (last && last.senderId !== ME() && !snapshot.metadata.fromCache && document.hidden === false && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id) && target._loaded) chime();
+      target._loaded = true;
+      markRead(target);
+      drawMessages();
+    }
+    drawChats();
+  }, error => {
+    console.error('Could not load messages:', error);
+    toast('Messages could not load. Check Firestore rules.');
+  });
+}
+
+function watchPresence(chat) {
+  const id = chat.id;
+  presenceStop = db.collection('presence').doc(chat.otherId).onSnapshot(snap => {
+    const target = getChat(id);
+    if (!target) return;
+    const data = snap.data() || {};
+    const last = tsMs(data.lastSeen);
+    target.online = !!data.online && Date.now() - last < 150000;
+    target.lastSeen = last || null;
+    if (selectedId === id) drawChatHeader(target);
+  }, () => {});
+}
+function startPresence() {
+  if (!db || !currentUser) return;
+  const ref = db.collection('presence').doc(ME());
+  const update = online => ref.set({ online, lastSeen: firebase.firestore.FieldValue.serverTimestamp() }).catch(() => {});
+  update(true);
+  presenceTimer = setInterval(() => update(document.visibilityState === 'visible'), 45000);
+  document.addEventListener('visibilitychange', () => update(document.visibilityState === 'visible'));
+  window.addEventListener('pagehide', () => update(false));
+}
+
+function formatClock() {
+  return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+async function sendMessage({ text = '', media = null, kind = '', pulsePattern = null } = {}) {
+  const chat = getChat();
+  if (!chat || !chat.cloud) return toast('Choose a conversation first.');
+  text = text.trim();
+  if (!text && !media && kind !== 'pulse') return;
+  const message = {
+    text, from: 'me', senderId: ME(), senderName: state.name, time: formatClock(),
+    mediaUrl: media?.url || '', mediaType: media?.type || '', reply: pendingReply, messageKind: kind || '',
+    ...(pulsePattern ? { pulsePattern } : {}),
+    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+  };
+  const previousReply = pendingReply;
+  pendingReply = '';
+  $('#replyPreview').classList.add('hidden');
+  const input = $('#messageInput');
+  const previousText = input.value;
+  if (!media) { input.value = ''; autosize(); }
+  try {
+    await db.collection('chats').doc(chat.firestoreId).collection('messages').add(message);
+    await db.collection('chats').doc(chat.firestoreId).update({
+      lastMessage: text || (media ? (media.type === 'audio' ? '🎤 Voice message' : media.type === 'video' ? '🎬 Video' : '📷 Photo') : '💓 Sent a pulse'),
+      lastSenderId: ME(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    if (!kind || kind === 'text') updateMessageCount();
+    if (typeof orbitRecordSent === 'function') orbitRecordSent(chat);
+  } catch (error) {
+    console.error(error);
+    if (!media) input.value = previousText;
+    pendingReply = previousReply;
+    toast('Message was not sent. Check your connection and Firestore rules.');
+  }
+}
+async function updateMessageCount() {
+  state.messageCount = (state.messageCount || 0) + 1;
+  save();
+  $('#profileMessageCount').textContent = state.messageCount;
+  try {
+    await db.collection('users').doc(ME()).update({ messageCount: firebase.firestore.FieldValue.increment(1) });
+  } catch (error) {
+    console.warn('Could not sync message count:', error);
+  }
+}
+function autosize() {
+  const input = $('#messageInput');
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+}
+
+async function startDirectChat(uid) {
+  if (!db || !uid) return;
+  const members = [ME(), uid].sort();
+  const id = `${members[0]}_${members[1]}`;
+  closeDialog();
+  switchView('chats');
+  if (!getChat(id)) {
+    try {
+      const ref = db.collection('chats').doc(id);
+      let exists = false;
+      try { exists = (await ref.get()).exists; } catch {}
+      if (!exists) await ref.set({
+        type: 'direct', participants: members,
+        memberNames: { [ME()]: state.name, [uid]: nameOf(uid, 'Friend') },
+        createdBy: ME(), lastMessage: '', updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+    } catch (error) {
+      console.error(error);
+      return toast('Could not start a chat. You may need to be friends first.');
+    }
+    if (!getChat(id)) state.conversations.unshift({
+      id, firestoreId: id, cloud: true, group: false, otherId: uid, members, memberNames: {},
+      messages: [], lastMessage: '', lastSenderId: '', updatedAt: Date.now()
+    });
+    loadProfiles([uid]);
+  }
+  openChat(id);
+}
+
+/* ---------- friends ---------- */
+function listenFriends() {
+  if (!db) return;
+  const stop = db.collection('users').doc(ME()).collection('friends').onSnapshot(async snapshot => {
+    const ids = snapshot.docs.map(doc => doc.id);
+    await loadProfiles(ids);
+    state.people = snapshot.docs.map(doc => ({
+      id: doc.id, ...(profiles.get(doc.id) || {}), friendSince: tsMs(doc.data().createdAt), isFriend: true
+    }));
+    save();
+    $('#profileFriendCount').textContent = state.people.length;
+    if (typeof socialRedraw === 'function') socialRedraw();
+    if (typeof orbitAfterFriends === 'function') orbitAfterFriends();
+    if (typeof momentsAfterFriends === 'function') momentsAfterFriends();
+  }, error => console.warn('Could not load friends:', error));
+  subscriptions.push(stop);
+}
+function listenFriendRequests() {
+  if (!db) return;
+  const incoming = db.collection('friendRequests').where('to', '==', ME()).where('status', '==', 'pending').onSnapshot(async snapshot => {
+    const rows = snapshot.docs.map(doc => ({ id: doc.id, from: doc.data().from }));
+    await loadProfiles(rows.map(row => row.from));
+    state.requests = rows.map(row => ({ ...row, name: nameOf(row.from, 'ChatterX member'), photoURL: photoOf(row.from) }));
+    if (typeof drawRequests === 'function') drawRequests();
+    updateBadges();
+  }, error => console.warn('Could not load friend requests:', error));
+  const outgoing = db.collection('friendRequests').where('from', '==', ME()).where('status', '==', 'pending').onSnapshot(snapshot => {
+    state.sent = snapshot.docs.map(doc => doc.data().to);
+    if (typeof socialRedraw === 'function') socialRedraw();
+  }, () => {});
+  subscriptions.push(incoming, outgoing);
+}
+async function sendFriendRequest(uid) {
+  if (!db || !uid || uid === ME()) return;
+  try {
+    const ref = db.collection('friendRequests').doc(`${ME()}_${uid}`);
+    let existing = null;
+    try { existing = await ref.get(); } catch {}
+    if (existing?.exists && existing.data().status === 'pending') return toast('Friend request already sent.');
+    await ref.set({ from: ME(), to: uid, status: 'pending', createdAt: firebase.firestore.FieldValue.serverTimestamp() });
+    state.sent = [...(state.sent || []), uid];
+    if (typeof socialRedraw === 'function') socialRedraw();
+    toast('Friend request sent ✨');
+  } catch (error) {
+    console.error(error);
+    toast('Could not send request. Check Firestore rules.');
+  }
+}
+async function answerFriendRequest(id, accept) {
+  try {
+    await db.collection('friendRequests').doc(id).update({ status: accept ? 'accepted' : 'declined' });
+    if (accept) {
+      const from = id.slice(0, id.lastIndexOf('_'));
+      const batch = db.batch();
+      const stamp = firebase.firestore.FieldValue.serverTimestamp();
+      batch.set(db.collection('users').doc(ME()).collection('friends').doc(from), { createdAt: stamp });
+      batch.set(db.collection('users').doc(from).collection('friends').doc(ME()), { createdAt: stamp });
+      await batch.commit();
+      toast('You’re friends now! 🎉');
+    } else toast('Request declined.');
+  } catch (error) {
+    console.error(error);
+    toast('Could not update the friend request.');
+  }
+}
+
+/* ---------- navigation ---------- */
 function switchView(view, push = true) {
-  const known = ['chats', 'discover', 'moments', 'capsules', 'orbit', 'profile'];
+  const known = ['chats', 'moments', 'discover', 'capsules', 'orbit', 'profile'];
   if (!known.includes(view)) view = 'chats';
   $$('.view').forEach(section => {
     section.classList.toggle('active', section.id === `view-${view}`);
     section.classList.toggle('hidden', section.id !== `view-${view}`);
   });
   $$('[data-view]').forEach(button => button.classList.toggle('active', button.dataset.view === view));
-  if (view !== 'chats') closeChat();
+  document.body.dataset.page = view;
+  if (view !== 'chats' && selectedId) { hideChat(); drawChats(); }
+  if (view === 'orbit' && typeof orbitEnter === 'function') orbitEnter(); else if (typeof orbitLeave === 'function') orbitLeave();
+  if ((view === 'moments' || view === 'discover') && typeof momentsEnter === 'function') momentsEnter(view);
   if (view === 'capsules') window.Capsules?.start();
-  if (view === 'orbit') drawOrbit();
-  if (push) try {
-    history.pushState({
-      chatterxApp: true,
-      view,
-      chatId: null
-    }, '');
-  } catch {}
+  if (push) { try { history.pushState({ chatterxApp: true, view, chatId: null }, ''); } catch {} }
+  const section = $(`#view-${view}`);
+  if (section && view !== 'chats') section.scrollTop = 0;
 }
 
-function drawOrbit() {
-  const node = $('#friendOrbit');
-  if (!node || !state) return;
-  const friends = state.conversations.filter(chat => !chat.group).sort((a, b) => (b.sentCount || 0) - (a.sentCount || 0));
-  $('#orbitFriendCount').textContent = `${friends.length} ${friends.length === 1 ? 'friend' : 'friends'}`;
-  const tracks = friends.slice(0, 12).map((friend, index, all) => {
-    const size = all.length === 1 ? 58 : 34 + (index / (all.length - 1)) * 54;
-    const duration = 22 + index * 5;
-    const delay = index * -3;
-    return `<div class="orbit-track" style="--orbit-size:${size}%;--orbit-duration:${duration}s;animation-delay:${delay}s"><button class="orbit-planet ${index === 0 ? 'orbit-planet-close' : ''}" data-chat-id="${esc(friend.id)}" title="Open chat with ${esc(friend.name)}" aria-label="Open chat with ${esc(friend.name)}"><span class="orbit-planet-avatar">${esc(initials(friend.name))}</span><span class="orbit-planet-label"><span class="orbit-planet-name">${esc(friend.name)}</span><span class="orbit-planet-count">${friend.sentCount || 0} sent</span></span></button></div>`;
-  }).join('');
-  node.style.setProperty('--orbit-zoom', orbitZoom);
-  node.innerHTML = `<div class="orbit-scene-inner is-revealing"><div class="orbit-starfield"></div><div class="orbit-celestials"><i class="orbit-meteor orbit-meteor-one"></i><i class="orbit-meteor orbit-meteor-two"></i><i class="orbit-meteor orbit-meteor-three"></i><i class="orbit-asteroid orbit-asteroid-one"></i><i class="orbit-asteroid orbit-asteroid-two"></i></div><div class="orbit-ring orbit-ring-outer"></div><div class="orbit-ring orbit-ring-middle"></div><div class="orbit-ring orbit-ring-inner"></div>${tracks}<div class="orbit-sun"><span>☼</span><small>You</small></div>${friends.length ? '' : '<p class="orbit-empty-note">Start a conversation and your friends will find their place here.</p>'}</div>`;
-  $('#orbitFriends').innerHTML = friends.map((friend, index) => {
-    const count = friend.sentCount || 0;
-    const max = Math.max(1, ...friends.map(person => person.sentCount || 0));
-    return `<button class="orbit-friend-row" data-chat-id="${esc(friend.id)}"><span class="orbit-rank">#${index + 1}</span><span class="orbit-row-avatar">${esc(initials(friend.name))}</span><span class="orbit-row-name">${esc(friend.name)}</span><span class="orbit-row-track"><i style="width:${Math.max(4, count / max * 100)}%"></i></span><span class="orbit-row-count">${count} <small>sent</small></span></button>`;
-  }).join('') || '<p class="orbit-empty-list">Your friends will find their place here.</p>';
-}
-
-function localPreviewUser() {
-  return {
-    uid: 'local-preview',
-    displayName: 'Jamie Parker',
-    email: 'preview@chatterx.local',
-    isPreview: true
-  };
-}
-
-function startPreview() {
-  const preview = localPreviewUser();
-  let local;
-  try {
-    local = JSON.parse(localStorage.getItem('chatterx-state-local-preview') || 'null');
-  } catch {}
-  if (!local?.conversations?.length) {
-    const now = Date.now();
-    local = {
-      ...seed,
-      name: 'Jamie Parker',
-      conversations: [{
-          id: 'preview-alex',
-          name: 'Alex Morgan',
-          online: true,
-          unread: 1,
-          lastMessage: 'That sounds like a plan ✨',
-          messages: [{
-            id: 'a1',
-            text: 'Hey Jamie! How have you been?',
-            from: 'them',
-            time: '10:42 AM'
-          }, {
-            id: 'a2',
-            text: 'Pretty good — collecting little moments and long conversations.',
-            from: 'me',
-            time: '10:45 AM'
-          }, {
-            id: 'a3',
-            text: 'That sounds like a plan ✨',
-            from: 'them',
-            time: '10:47 AM'
-          }]
-        },
-        {
-          id: 'preview-weekend',
-          name: 'Weekend people',
-          group: true,
-          unread: 0,
-          lastMessage: 'Sunday picnic? I’ll bring snacks.',
-          messages: [{
-            id: 'g1',
-            text: 'Sunday picnic? I’ll bring snacks.',
-            from: 'them',
-            time: 'Yesterday'
-          }]
-        },
-        {
-          id: 'preview-sam',
-          name: 'Sam Rivera',
-          unread: 0,
-          lastMessage: 'Sent you a little photo',
-          messages: [{
-            id: 's1',
-            text: 'Sent you a little photo',
-            from: 'them',
-            time: 'Yesterday'
-          }]
-        }
-      ],
-      people: [
-        { id: 'preview-sam-person', name: 'Sam Rivera', friendId: 'CX-SAM247' },
-        { id: 'preview-taylor-person', name: 'Taylor Brooks', friendId: 'CX-TAYLOR' },
-        { id: 'preview-jordan-person', name: 'Jordan Lee', friendId: 'CX-JORDAN' }
-      ],
-      moments: [{
-        id: 'local-moment-1',
-        name: 'Alex Morgan',
-        text: 'Slow morning, strong coffee, nowhere to be ☕',
-        createdAt: now - 3600000,
-        local: true
-      }, {
-        id: 'local-moment-2',
-        name: 'Sam Rivera',
-        text: 'Found a new favorite corner of the city.',
-        createdAt: now - 7200000,
-        local: true
-      }],
-      pinned: ['preview-alex']
-    };
-    try {
-      localStorage.setItem('chatterx-state-local-preview', JSON.stringify(local));
-    } catch {}
-  }
-  if (!Array.isArray(local.people) || !local.people.length) {
-    local.people = [
-      { id: 'preview-sam-person', name: 'Sam Rivera', friendId: 'CX-SAM247' },
-      { id: 'preview-taylor-person', name: 'Taylor Brooks', friendId: 'CX-TAYLOR' },
-      { id: 'preview-jordan-person', name: 'Jordan Lee', friendId: 'CX-JORDAN' }
-    ];
-  }
-  restoreState(preview);
-}
-
+/* ---------- authentication ---------- */
 function showAuthError(message) {
   const node = $('#authError');
   if (node) node.textContent = message || '';
 }
-
 function friendlyAuthError(error) {
   const messages = {
     'auth/email-already-in-use': 'That email already has an account. Try signing in.',
@@ -463,105 +697,36 @@ function friendlyAuthError(error) {
   return messages[error?.code] || error?.message || 'Could not sign in. Please try again.';
 }
 
-function startAuthentication() {
-  $('#previewButton')?.addEventListener('click', startPreview);
-  try {
-    if (!window.firebase?.auth || !window.firebase?.firestore) throw new Error('Sign-in service did not load. You can still explore the preview.');
-    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
-    auth = firebase.auth();
-    db = firebase.firestore();
-  } catch (error) {
-    console.error('Firebase startup:', error);
-    showAuthError(error.message);
-  }
-  $('#authModeToggle')?.addEventListener('click', () => {
-    const signup = $('#nameField').classList.contains('hidden');
-    $('#nameField').classList.toggle('hidden', !signup);
-    $('#forgotPassword').classList.toggle('hidden', signup);
-    $('#authTitle').innerHTML = signup ? 'Create your account<span class="heading-dot">.</span>' : 'Welcome back<span class="heading-dot">.</span>';
-    $('#authCopy').textContent = signup ? 'A little closer starts with an account.' : 'Sign in to continue to your conversations.';
-    $('#authSubmit').textContent = signup ? 'Create account' : 'Sign in';
-    $('#authModeToggle').textContent = signup ? 'Sign in' : 'Create an account';
-    $('#authSwitchText').textContent = signup ? 'Already have an account?' : 'New to ChatterX?';
-    $('#authPassword').autocomplete = signup ? 'new-password' : 'current-password';
-    showAuthError('');
-  });
-  $('#authForm')?.addEventListener('submit', async event => {
-    event.preventDefault();
-    showAuthError('');
-    const emailInput = $('#authEmail');
-    const passwordInput = $('#authPassword');
-    const email = emailInput.value.trim();
-    const password = passwordInput.value;
-    const signup = !$('#nameField').classList.contains('hidden');
-    if (!email || !password) return showAuthError('Enter your email address and password.');
-    if (!emailInput.validity.valid) return showAuthError('Enter a valid email address.');
-    if (!auth) return showAuthError('Sign-in service is unavailable. Check your connection and refresh the page.');
-    if (signup && !$('#authName').value.trim()) return showAuthError('Enter your name to create an account.');
-
-    const button = $('#authSubmit');
-    const originalText = signup ? 'Create account' : 'Sign in';
-    button.disabled = true;
-    button.textContent = signup ? 'Creating account…' : 'Signing in…';
-    try {
-      let result;
-      if (signup) {
-        result = await auth.createUserWithEmailAndPassword(email, password);
-        await result.user.updateProfile({ displayName: $('#authName').value.trim() });
-      } else {
-        result = await auth.signInWithEmailAndPassword(email, password);
-      }
-      // Firebase's auth-state listener normally restores the app. This fallback
-      // also handles cases where that listener completed before the form request.
-      if (result.user && currentUser?.uid !== result.user.uid) restoreState(result.user);
-    } catch (error) {
-      console.error('Authentication failed:', error);
-      showAuthError(friendlyAuthError(error));
-    } finally {
-      button.disabled = false;
-      button.textContent = originalText;
-    }
-  });
-  $('#forgotPassword')?.addEventListener('click', async () => {
-    const emailInput = $('#authEmail');
-    const email = emailInput.value.trim();
-    if (!email) return showAuthError('Enter your email address first.');
-    if (!emailInput.validity.valid) return showAuthError('Enter a valid email address.');
-    if (!auth) return showAuthError('Sign-in service is unavailable.');
-    const button = $('#forgotPassword');
-    button.disabled = true;
-    button.textContent = 'Sending…';
-    try {
-      await auth.sendPasswordResetEmail(email);
-      showAuthError('Password reset email sent. Check your inbox.');
-    } catch (error) {
-      showAuthError(friendlyAuthError(error));
-    } finally {
-      button.disabled = false;
-      button.textContent = 'Forgot password?';
-    }
-  });
-  if (auth) auth.onAuthStateChanged(user => {
-    if (user && currentUser?.uid !== user.uid) restoreState(user);
-    else if (!user && !currentUser?.isPreview) {
-      stopSubscriptions();
-      currentUser = null;
-      state = null;
-      $('#appShell').classList.add('hidden');
-      $('#authScreen').classList.remove('hidden');
-    }
-  }, error => {
-    console.error(error);
-    showAuthError('Could not check your sign-in. Refresh and try again.');
-  });
-}
-
 function makeFriendId() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   return 'CX-' + Array.from({
     length: 6
   }, () => alphabet[Math.floor(Math.random() * alphabet.length)]).join('');
 }
+
+async function reserveFriendId(ref) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const candidate = makeFriendId();
+    try {
+      await db.runTransaction(async tx => {
+        const existing = await tx.get(db.collection('friendIds').doc(candidate));
+        if (existing.exists) throw new Error('FRIEND_ID_TAKEN');
+        tx.set(db.collection('friendIds').doc(candidate), {
+          uid: currentUser.uid,
+          createdAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        tx.update(ref, {
+          friendId: candidate
+        });
+      });
+      state.friendId = candidate;
+      return;
+    } catch (error) {
+      if (error.message !== 'FRIEND_ID_TAKEN' || attempt === 4) throw error;
+    }
+  }
+}
+
 async function setupProfile() {
   if (!db || !currentUser || currentUser.isPreview) return;
   const uid = currentUser.uid,
@@ -603,6 +768,7 @@ async function setupProfile() {
     state.friendId = profile.friendId || state.friendId;
     state.name = currentUser.displayName || profile.name || state.name;
     state.bio = profile.bio || state.bio;
+    state.photoURL = profile.photoURL || state.photoURL || '';
     state.publicId = profile.isPublic !== false;
     state.messageCount = Math.max(state.messageCount || 0, profile.messageCount || 0);
     state.theme = profile.theme || state.theme;
@@ -611,924 +777,7 @@ async function setupProfile() {
   save();
   drawProfile();
 }
-async function reserveFriendId(ref) {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const candidate = makeFriendId();
-    try {
-      await db.runTransaction(async tx => {
-        const existing = await tx.get(db.collection('friendIds').doc(candidate));
-        if (existing.exists) throw new Error('FRIEND_ID_TAKEN');
-        tx.set(db.collection('friendIds').doc(candidate), {
-          uid: currentUser.uid,
-          createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
-        tx.update(ref, {
-          friendId: candidate
-        });
-      });
-      state.friendId = candidate;
-      return;
-    } catch (error) {
-      if (error.message !== 'FRIEND_ID_TAKEN' || attempt === 4) throw error;
-    }
-  }
-}
 
-function startPresence() {
-  if (!db || !currentUser || currentUser.isPreview) return;
-  const ref = db.collection('presence').doc(currentUser.uid);
-  const update = online => ref.set({
-    online,
-    lastSeen: firebase.firestore.FieldValue.serverTimestamp()
-  }).catch(() => {});
-  update(true);
-  const onPageHide = () => update(false);
-  window.addEventListener('pagehide', onPageHide, {
-    once: true
-  });
-}
-
-function loadCloudChats() {
-  if (!db || !currentUser) return;
-  const stop = db.collection('chats').where('participants', 'array-contains', currentUser.uid).onSnapshot(async snapshot => {
-    const previous = new Map(state.conversations.map(chat => [chat.firestoreId, chat]));
-    const remote = await Promise.all(snapshot.docs.map(async doc => {
-      const data = doc.data() || {},
-        existing = previous.get(doc.id),
-        otherId = (data.participants || []).find(uid => uid !== currentUser.uid);
-      let otherName = data.memberNames?.[otherId] || data.name || 'Conversation';
-      if (!data.name && otherId && !data.memberNames?.[otherId]) {
-        try {
-          const person = await db.collection('users').doc(otherId).get();
-          otherName = person.data()?.name || otherName;
-        } catch {}
-      }
-      const unread = await getUnread(doc.id).catch(() => existing?.unread || 0);
-      return {
-        ...(existing || {}),
-        id: existing?.id || doc.id,
-        firestoreId: doc.id,
-        name: data.name || otherName,
-        memberNames: data.memberNames || {},
-        members: data.participants || [],
-        group: data.type === 'group' || data.group === true,
-        cloud: true,
-        unread,
-        lastMessage: data.lastMessage || existing?.lastMessage || '',
-        messages: existing?.messages || [],
-        sentCount: existing?.sentCount || 0
-      };
-    }));
-    state.conversations = remote.concat(state.conversations.filter(chat => !chat.cloud));
-    drawChats();
-    drawOrbit();
-  }, error => {
-    console.error('Could not load chats:', error);
-    toast('Could not sync chats. Check Firestore rules and connection.');
-  });
-  subscriptions.push(stop);
-}
-async function getUnread(chatId) {
-  try {
-    const doc = await db.collection('chats').doc(chatId).collection('reads').doc(currentUser.uid).get();
-    return doc.exists ? Math.max(0, (doc.data().unread || 0)) : 0;
-  } catch {
-    return 0;
-  }
-}
-
-function listenToMessages(chat) {
-  if (chatStop) chatStop();
-  chatStop = db.collection('chats').doc(chat.firestoreId).collection('messages').orderBy('createdAt').limitToLast(150).onSnapshot(snapshot => {
-    chat.messages = snapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    }));
-    const last = chat.messages[chat.messages.length - 1];
-    if (last) chat.lastMessage = last.text || (last.mediaType ? 'Shared a file' : 'New message');
-    if (selectedId === chat.id) drawMessages();
-    drawChats();
-  }, error => {
-    console.error('Could not load messages:', error);
-    toast('Messages could not load. Check Firestore rules.');
-  });
-  db.collection('chats').doc(chat.firestoreId).collection('reads').doc(currentUser.uid).set({
-    lastReadAt: firebase.firestore.FieldValue.serverTimestamp(),
-    unread: 0
-  }, {
-    merge: true
-  }).catch(() => {});
-}
-async function loadFriends() {
-  if (!db || !currentUser) return;
-  try {
-    const snapshot = await db.collection('users').doc(currentUser.uid).collection('friends').get();
-    const friends = await Promise.all(snapshot.docs.map(async doc => {
-      try {
-        const profile = await db.collection('users').doc(doc.id).get();
-        return {
-          id: doc.id,
-          ...(profile.data() || {}),
-          isFriend: true
-        };
-      } catch {
-        return {
-          id: doc.id,
-          name: 'Friend',
-          isFriend: true
-        };
-      }
-    }));
-    state.people = friends;
-    renderPeople();
-  } catch (error) {
-    console.warn('Could not load friends:', error);
-  }
-}
-
-function renderPeople(results = state?.people || []) {
-  const grid = $('#peopleGrid');
-  if (!grid) return;
-  grid.innerHTML = results.map(person => `<article class="person-card"><span class="avatar">${esc(initials(person.name || 'Friend'))}</span><strong>${esc(person.name || 'Friend')}</strong><small>${person.isFriend ? 'Already in your circle' : person.friendId ? esc(person.friendId) : 'On ChatterX'}</small><button class="${person.isFriend ? 'button-secondary' : 'button-primary'}" ${person.isFriend ? 'disabled' : ''} data-action="add-friend" data-id="${esc(person.id)}">${person.isFriend ? 'Friends ✓' : 'Add friend ＋'}</button></article>`).join('') || '<div class="moment-empty">No people to show yet. Search by Friend ID to find someone.</div>';
-}
-async function loadFriendRequests() {
-  if (!db || !currentUser) return;
-  try {
-    const snap = await db.collection('friendRequests').where('to', '==', currentUser.uid).where('status', '==', 'pending').get();
-    const rows = await Promise.all(snap.docs.map(async doc => {
-      const data = doc.data();
-      let name = 'ChatterX member';
-      try {
-        name = (await db.collection('users').doc(data.from).get()).data()?.name || name;
-      } catch {}
-      return {
-        id: doc.id,
-        from: data.from,
-        name
-      };
-    }));
-    $('#friendRequestCount').textContent = rows.length ? `${rows.length} new` : '';
-    $('#friendRequestsSection').classList.toggle('hidden', !rows.length);
-    $('#friendRequestsList').innerHTML = rows.map(person => `<article class="person-card"><span class="avatar">${esc(initials(person.name))}</span><strong>${esc(person.name)}</strong><small>Wants to connect</small><div><button class="button-primary" data-action="accept-friend" data-id="${esc(person.id)}">Accept</button><button class="button-secondary" data-action="decline-friend" data-id="${esc(person.id)}">Decline</button></div></article>`).join('');
-  } catch (error) {
-    console.warn('Could not load friend requests:', error);
-  }
-}
-async function searchPeople() {
-  const query = $('#peopleSearch').value.trim();
-  if (!query) return toast('Enter a Friend ID or name to search.');
-  if (currentUser?.isPreview) {
-    const match = (state.people || []).filter(person => `${person.name || ''} ${person.friendId || ''}`.toLowerCase().includes(query.toLowerCase()));
-    renderPeople(match);
-    if (!match.length) toast('No one in the preview circle matched that search.');
-    return;
-  }
-  if (!db) return toast('Friend search is unavailable right now.');
-  try {
-    let person = null;
-    if (/^CX-[A-HJ-NP-Z2-9]{6}$/i.test(query)) {
-      const idDoc = await db.collection('friendIds').doc(query.toUpperCase()).get();
-      if (idDoc.exists && idDoc.data().uid !== currentUser.uid) {
-        const profile = await db.collection('users').doc(idDoc.data().uid).get();
-        if (profile.exists && profile.data().isPublic !== false) person = {
-          id: profile.id,
-          ...profile.data()
-        };
-      }
-    } else {
-      const snap = await db.collection('users').where('isPublic', '==', true).limit(30).get();
-      person = snap.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      })).find(item => item.id !== currentUser.uid && item.name?.toLowerCase().includes(query.toLowerCase())) || null;
-    }
-    if (!person) {
-      renderPeople([]);
-      return toast('No public profile found. Check the Friend ID and try again.');
-    }
-    const isFriend = state.people.some(friend => friend.id === person.id);
-    renderPeople([{
-      ...person,
-      isFriend
-    }]);
-  } catch (error) {
-    console.error(error);
-    toast('Could not search right now. Check your connection and Firestore rules.');
-  }
-}
-async function sendFriendRequest(uid) {
-  if (currentUser?.isPreview) {
-    const person = state.people.find(item => item.id === uid);
-    if (!person) return;
-    if (person.isFriend) return toast(`${person.name} is already in your circle.`);
-    person.isFriend = true;
-    const chat = { id: `preview-${uid}`, name: person.name, unread: 0, lastMessage: 'Say hello', messages: [], sentCount: 0, cloud: false };
-    if (!state.conversations.some(item => item.id === chat.id)) state.conversations.unshift(chat);
-    save();
-    renderPeople(state.people);
-    drawChats();
-    drawOrbit();
-    toast(`${person.name} joined your preview circle.`);
-    return;
-  }
-  if (!db) return toast('Friend connections are unavailable right now.');
-  if (!uid || uid === currentUser.uid) return;
-  try {
-    const ref = db.collection('friendRequests').doc(`${currentUser.uid}_${uid}`);
-    const existing = await ref.get();
-    if (existing.exists && existing.data().status === 'pending') return toast('Friend request already sent.');
-    await ref.set({
-      from: currentUser.uid,
-      to: uid,
-      status: 'pending',
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    toast('Friend request sent ✨');
-  } catch (error) {
-    console.error(error);
-    toast('Could not send request. Check Firestore rules.');
-  }
-}
-async function answerFriendRequest(id, accept) {
-  try {
-    const ref = db.collection('friendRequests').doc(id);
-    await ref.update({
-      status: accept ? 'accepted' : 'declined'
-    });
-    if (accept) {
-      const from = id.slice(0, id.lastIndexOf('_'));
-      const batch = db.batch();
-      batch.set(db.collection('users').doc(currentUser.uid).collection('friends').doc(from), {
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-      batch.set(db.collection('users').doc(from).collection('friends').doc(currentUser.uid), {
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-      await batch.commit();
-      await loadFriends();
-      toast('You’re friends now!');
-    } else toast('Request declined.');
-    await loadFriendRequests();
-  } catch (error) {
-    console.error(error);
-    toast('Could not update friend request.');
-  }
-}
-async function startDirectChat(uid) {
-  if (!db || currentUser?.isPreview) return toast('Sign in to start a real conversation.');
-  try {
-    const members = [currentUser.uid, uid].sort();
-    const id = `${members[0]}_${members[1]}`;
-    let ref = db.collection('chats').doc(id),
-      snap = await ref.get();
-    if (!snap.exists) {
-      const person = await db.collection('users').doc(uid).get();
-      await ref.set({
-        type: 'direct',
-        participants: members,
-        memberNames: {
-          [currentUser.uid]: state.name,
-          [uid]: person.data()?.name || 'Friend'
-        },
-        createdBy: currentUser.uid,
-        lastMessage: '',
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-    }
-    await loadCloudChats();
-    switchView('chats');
-    const chat = {
-      id,
-      firestoreId: id,
-      name: state.people.find(person => person.id === uid)?.name || 'Friend',
-      members,
-      messages: [],
-      cloud: true,
-      unread: 0
-    };
-    if (!state.conversations.some(item => item.firestoreId === id)) state.conversations.unshift(chat);
-    openChat(id);
-  } catch (error) {
-    console.error(error);
-    toast('Could not start a chat. You may need to be friends first.');
-  }
-}
-
-function localNewChat() {
-  const name = prompt('Who would you like to message?');
-  if (!name?.trim()) return;
-  const chat = {
-    id: `local-${Date.now()}`,
-    name: name.trim(),
-    messages: [],
-    unread: 0,
-    lastMessage: 'Say hello',
-    cloud: false
-  };
-  state.conversations.unshift(chat);
-  save();
-  drawChats();
-  openChat(chat.id);
-}
-
-function formatClock() {
-  return new Date().toLocaleTimeString([], {
-    hour: 'numeric',
-    minute: '2-digit'
-  });
-}
-async function sendMessage({
-  text = '',
-  media = null,
-  kind = '',
-  pulsePattern = null
-} = {}) {
-  const chat = getChat();
-  if (!chat) return toast('Choose a conversation first.');
-  if (!text.trim() && !media && kind !== 'pulse') return;
-  const message = {
-    text: text.trim(),
-    from: 'me',
-    senderId: currentUser?.uid,
-    senderName: state.name,
-    time: formatClock(),
-    mediaUrl: media?.url || '',
-    mediaType: media?.type || '',
-    reply: pendingReply,
-    messageKind: kind || '',
-    ...(pulsePattern ? {
-      pulsePattern
-    } : {}),
-    createdAt: db && chat.cloud ? firebase.firestore.FieldValue.serverTimestamp() : Date.now()
-  };
-  pendingReply = '';
-  $('#replyPreview').classList.add('hidden');
-  if (chat.cloud && chat.firestoreId && db && !currentUser?.isPreview) {
-    try {
-      await db.collection('chats').doc(chat.firestoreId).collection('messages').add(message);
-      await db.collection('chats').doc(chat.firestoreId).update({
-        lastMessage: text.trim() || (media ? 'Shared a file' : 'Sent a pulse'),
-        lastSenderId: currentUser.uid,
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-      if (!kind || kind === 'text') await updateMessageCount();
-    } catch (error) {
-      console.error(error);
-      toast('Message was not sent. Check your connection and Firestore rules.');
-      return;
-    }
-  } else {
-    message.createdAt = Date.now();
-    chat.messages = chat.messages || [];
-    chat.messages.push(message);
-    chat.lastMessage = text.trim() || (media ? 'Shared a file' : 'Sent a pulse');
-    state.messageCount = (state.messageCount || 0) + 1;
-    chat.sentCount = (chat.sentCount || 0) + 1;
-    save();
-    drawMessages();
-    drawChats();
-    drawOrbit();
-  }
-  $('#messageInput').value = '';
-}
-async function updateMessageCount() {
-  state.messageCount = (state.messageCount || 0) + 1;
-  save();
-  drawProfile();
-  try {
-    await db.collection('users').doc(currentUser.uid).update({
-      messageCount: firebase.firestore.FieldValue.increment(1)
-    });
-  } catch (error) {
-    console.warn('Could not sync message count:', error);
-  }
-}
-async function createMoment({
-  text = '',
-  relay = false,
-  promptText = ''
-} = {}) {
-  if (!text.trim() && !activeUpload) return toast('Write a thought or choose a photo first.');
-  let media = null;
-  if (activeUpload) {
-    toast('Uploading your Moment…');
-    media = await uploadToCloudinary(activeUpload);
-  }
-  if (db && currentUser && !currentUser.isPreview) {
-    await db.collection('moments').add({
-      authorId: currentUser.uid,
-      text: text.trim(),
-      mediaUrl: media?.url || '',
-      mediaType: media?.type || '',
-      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-      expiresAt: firebase.firestore.Timestamp.fromDate(new Date(Date.now() + 24 * 60 * 60 * 1000)),
-      isRelay: relay,
-      prompt: relay ? promptText.trim() : ''
-    });
-  } else {
-    state.moments.unshift({
-      id: `local-${Date.now()}`,
-      authorId: currentUser.uid,
-      name: state.name,
-      text: text.trim(),
-      mediaUrl: media?.url || '',
-      mediaType: media?.type || '',
-      createdAt: Date.now(),
-      isRelay: relay,
-      prompt: promptText.trim(),
-      local: true
-    });
-    save();
-    drawMoments();
-    drawStories();
-  }
-  activeUpload = null;
-  closeDialog();
-  toast(relay ? 'Your Moment Relay is live ✨' : 'Your Moment is ready ✨');
-}
-
-function newMomentDialog(relay = false) {
-  activeUpload = null;
-  momentRelayPrompt = '';
-  showDialog(`<h2 class="dialog-title">${relay ? 'Start a Moment Relay ✦' : 'Make a Moment ◉'}</h2><p class="dialog-copy">${relay ? 'Ask a question and invite your circle to add their piece.' : 'Share a photo, a thought, or a small win. Moments are here for 24 hours.'}</p>${relay ? '<label class="capsule-label">Your question<input class="dialog-input" id="momentPrompt" maxlength="160" placeholder="What made you smile today?"></label>' : ''}<textarea class="dialog-input" id="momentText" rows="4" maxlength="500" placeholder="${relay ? 'Add a little context (optional)…' : 'What’s happening in your world?'}"></textarea><div class="capsule-tools"><button type="button" class="button-secondary" data-action="moment-attach">＋ Photo or video</button><span id="momentAttachmentName"></span></div><div class="dialog-actions"><button type="button" class="button-primary" data-action="moment-publish">${relay ? 'Start relay ↗' : 'Share Moment ↗'}</button></div>`);
-}
-async function loadMoments() {
-  if (!db || !currentUser || currentUser.isPreview) return;
-  try {
-    const snap = await db.collection('moments').where('expiresAt', '>', firebase.firestore.Timestamp.fromDate(new Date())).orderBy('expiresAt').limit(50).get();
-    const rows = await Promise.all(snap.docs.map(async doc => {
-      const item = {
-        id: doc.id,
-        ...doc.data()
-      };
-      try {
-        const profile = await db.collection('users').doc(item.authorId).get();
-        item.name = profile.data()?.name || 'Friend';
-      } catch {
-        item.name = 'Friend';
-      }
-      return item;
-    }));
-    state.moments = rows;
-    save();
-    drawMoments();
-    drawStories();
-  } catch (error) {
-    console.warn('Could not load Moments:', error);
-  }
-}
-
-function composeMomentComment(id) {
-  const text = prompt('Write a reply to this Moment:');
-  if (!text?.trim()) return;
-  if (!db || currentUser?.isPreview) return toast('Moment replies need a connected account.');
-  db.collection('moments').doc(id).collection('comments').add({
-    authorId: currentUser.uid,
-    name: state.name,
-    text: text.trim().slice(0, 500),
-    createdAt: firebase.firestore.FieldValue.serverTimestamp()
-  }).then(() => toast('Reply added.')).catch(error => {
-    console.error(error);
-    toast('Could not add reply.');
-  });
-}
-
-function renderSaved() {
-  const items = state.saved || [];
-  showDialog(`<h2 class="dialog-title">Saved messages ☆</h2><p class="dialog-copy">The words you want to find again.</p><div class="saved-message-list">${items.map((item, index) => `<article><p>${esc(item.text)}</p><small>${esc(item.chatName || 'Conversation')} · ${esc(item.time || '')}</small><button class="text-button" data-action="remove-saved" data-index="${index}">Remove</button></article>`).join('') || '<p class="dialog-copy">No saved messages yet. Tap ☆ beside a message to keep it here.</p>'}</div>`);
-}
-
-function editProfileDialog() {
-  showDialog(`<h2 class="dialog-title">Your profile</h2><label class="capsule-label">Name<input class="dialog-input" id="editName" maxlength="40" value="${esc(state.name)}"></label><label class="capsule-label">About you<textarea class="dialog-input" id="editBio" maxlength="160" rows="3">${esc(state.bio || '')}</textarea></label><div class="dialog-actions"><button class="button-primary" data-action="save-profile">Save changes</button></div>`);
-}
-async function saveProfile() {
-  const name = $('#editName').value.trim(),
-    bio = $('#editBio').value.trim();
-  if (!name) return toast('Your name can’t be empty.');
-  state.name = name;
-  state.bio = bio;
-  save();
-  drawProfile();
-  closeDialog();
-  if (auth?.currentUser && !currentUser?.isPreview) {
-    try {
-      await auth.currentUser.updateProfile({
-        displayName: name
-      });
-      await db.collection('users').doc(currentUser.uid).update({
-        name,
-        bio
-      });
-    } catch (error) {
-      console.error(error);
-      toast('Saved here, but could not sync your profile yet.');
-    }
-  }
-}
-
-function incomingCallNotice(data) {
-  if (Notification.permission === 'granted') new Notification(data.title, {
-    body: data.type === 'video' ? 'Incoming video call' : 'Incoming voice call',
-    icon: '/favicon.ico'
-  });
-  else toast(data.title);
-}
-async function toggleNotifications() {
-  if (!('Notification' in window)) return toast('Notifications are not supported in this browser.');
-  const permission = await Notification.requestPermission();
-  $('#notificationStatus').textContent = permission === 'granted' ? 'Notifications are enabled for this browser.' : 'Notifications are currently turned off in browser settings.';
-  toast(permission === 'granted' ? 'Notifications enabled.' : 'Notification permission was not granted.');
-}
-async function createGroup() {
-  if (!db || currentUser?.isPreview) return toast('Sign in to create a group chat.');
-  const name = $('#groupName')?.value.trim(),
-    ids = $$('#groupFriends input:checked').map(input => input.value);
-  if (!name) return toast('Give your group a name.');
-  if (!ids.length) return toast('Choose at least one friend.');
-  try {
-    const participants = [...new Set([currentUser.uid, ...ids])];
-    const ref = await db.collection('chats').add({
-      type: 'group',
-      group: true,
-      name: name.slice(0, 50),
-      participants,
-      admins: [currentUser.uid],
-      createdBy: currentUser.uid,
-      memberNames: {
-        [currentUser.uid]: state.name
-      },
-      lastMessage: '',
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    closeDialog();
-    await loadCloudChats();
-    toast('Group created!');
-  } catch (error) {
-    console.error(error);
-    toast('Could not create group.');
-  }
-}
-async function groupDialog() {
-  if (!db || currentUser?.isPreview) return toast('Sign in to create a group chat.');
-  showDialog('<h2 class="dialog-title">New group conversation</h2><label class="capsule-label">Group name<input class="dialog-input" id="groupName" maxlength="50" placeholder="The good ones"></label><div id="groupFriends" class="capsule-friends">Loading your friends…</div><div class="dialog-actions"><button type="button" class="button-primary" data-action="create-group">Create group ↗</button></div>');
-  try {
-    const snap = await db.collection('users').doc(currentUser.uid).collection('friends').get();
-    const list = await Promise.all(snap.docs.map(async doc => {
-      const p = await db.collection('users').doc(doc.id).get();
-      return {
-        id: doc.id,
-        name: p.data()?.name || 'Friend'
-      };
-    }));
-    if ($('#groupFriends')) $('#groupFriends').innerHTML = list.map(person => `<label class="capsule-friend"><input type="checkbox" value="${esc(person.id)}"><span>${esc(person.name)}</span></label>`).join('') || 'Add friends first to make a group.';
-  } catch {
-    if ($('#groupFriends')) $('#groupFriends').textContent = 'Could not load your friends.';
-  }
-}
-async function openMystery(id) {
-  const chat = getChat(),
-    message = chat?.messages?.find(item => item.id === id);
-  if (!message) return;
-  if (!chat.cloud || !db) {
-    message.openedBy = [...(message.openedBy || []), currentUser.uid];
-    drawMessages();
-    return toast('You found: ' + (message.text || 'A little surprise!'));
-  }
-  try {
-    await db.collection('chats').doc(chat.firestoreId).collection('messages').doc(id).update({
-      openedBy: firebase.firestore.FieldValue.arrayUnion(currentUser.uid)
-    });
-  } catch (error) {
-    console.error(error);
-    toast('Could not open this surprise.');
-  }
-}
-async function handleAction(action, button) {
-  const id = button.dataset.id;
-  if (action === 'new-chat') return localNewChat();
-  if (action === 'new-group') return groupDialog();
-  if (action === 'close-chat' || action === 'app-back') return closeChat();
-  if (action === 'edit-profile') return editProfileDialog();
-  if (action === 'save-profile') return saveProfile();
-  if (action === 'signout') {
-    if (currentUser?.isPreview) {
-      stopSubscriptions();
-      currentUser = null;
-      state = null;
-      $('#appShell').classList.add('hidden');
-      $('#authScreen').classList.remove('hidden');
-    } else auth?.signOut();
-    return;
-  }
-  if (action === 'reset' && confirm('Clear saved app data in this browser?')) {
-    localStorage.removeItem(`chatterx-state-${currentUser.uid}`);
-    location.reload();
-    return;
-  }
-  if (action === 'copy-id') {
-    try {
-      await navigator.clipboard.writeText($('#friendId').textContent);
-      toast('Friend ID copied.');
-    } catch {
-      toast('Could not copy Friend ID.');
-    }
-    return;
-  }
-  if (action === 'new-moment') return newMomentDialog(false);
-  if (action === 'relay-create') return newMomentDialog(true);
-  if (action === 'moment-attach') return $('#momentMediaInput').click();
-  if (action === 'moment-publish') {
-    try {
-      const promptText = $('#momentPrompt')?.value.trim() || '';
-      if ($('#momentPrompt') && !promptText) return toast('Add a question for your relay.');
-      await createMoment({
-        text: $('#momentText').value,
-        relay: !!$('#momentPrompt'),
-        promptText
-      });
-    } catch (error) {
-      toast(error.message);
-    }
-    return;
-  }
-  if (action === 'delete-moment') {
-    if (!id || !confirm('Delete this Moment?')) return;
-    if (db && !currentUser?.isPreview) db.collection('moments').doc(id).delete().then(loadMoments).catch(() => toast('Could not delete Moment.'));
-    else {
-      state.moments = state.moments.filter(item => item.id !== id);
-      save();
-      drawMoments();
-      drawStories();
-    }
-    return;
-  }
-  if (action === 'moment-like') {
-    if (currentUser?.isPreview) {
-      const item = state.moments.find(moment => moment.id === id);
-      if (item) {
-        item.liked = !item.liked;
-        item.likes = Math.max(0, (item.likes || 0) + (item.liked ? 1 : -1));
-        save();
-        drawMoments();
-      }
-      return;
-    }
-    const ref = db.collection('moments').doc(id).collection('likes').doc(currentUser.uid);
-    try {
-      const snap = await ref.get();
-      if (snap.exists) await ref.delete();
-      else await ref.set({
-        uid: currentUser.uid,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-      toast(snap.exists ? 'Like removed.' : 'You liked this Moment.');
-    } catch {
-      toast('Could not update your like.');
-    }
-    return;
-  }
-  if (action === 'moment-comment') {
-    if (currentUser?.isPreview) {
-      const item = state.moments.find(moment => moment.id === id);
-      const text = prompt('Write a reply to this Moment:');
-      if (item && text?.trim()) {
-        item.comments = [...(item.comments || []), { name: state.name, text: text.trim().slice(0, 300) }];
-        save();
-        drawMoments();
-        toast('Reply added.');
-      }
-      return;
-    }
-    return composeMomentComment(id);
-  }
-  if (action === 'relay-join') {
-    const text = prompt('Add your piece to the story:');
-    if (!text?.trim()) return;
-    if (currentUser?.isPreview) {
-      const item = state.moments.find(moment => moment.id === id);
-      if (item) {
-        item.relayEntries = [...(item.relayEntries || []), { name: state.name, text: text.trim().slice(0, 300) }];
-        save();
-        drawMoments();
-        toast('You added to the relay!');
-      }
-      return;
-    }
-    if (!db) return toast('Moment Relay is unavailable right now.');
-    db.collection('moments').doc(id).collection('relayEntries').doc(currentUser.uid).set({
-      authorId: currentUser.uid,
-      name: state.name,
-      text: text.trim().slice(0, 300),
-      mediaUrl: '',
-      mediaType: '',
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    }).then(() => toast('You added to the relay!')).catch(() => toast('Could not add to this relay.'));
-    return;
-  }
-  if (action === 'add-friend') return sendFriendRequest(id);
-  if (action === 'accept-friend') return answerFriendRequest(id, true);
-  if (action === 'decline-friend') return answerFriendRequest(id, false);
-  if (action === 'pin-picker') {
-    const chats = state.conversations;
-    showDialog(`<h2 class="dialog-title">Keep your people close</h2><p class="dialog-copy">Choose conversations to pin at the top of your list.</p><div class="capsule-friends">${chats.map(chat => `<label class="capsule-friend"><input type="checkbox" data-pin-id="${esc(chat.id)}" ${state.pinned.includes(chat.id) ? 'checked' : ''}><span>${esc(chat.name)}</span></label>`).join('') || 'Start a conversation to pin it here.'}</div><div class="dialog-actions"><button class="button-primary" data-action="save-pins">Save pins</button></div>`);
-    return;
-  }
-  if (action === 'save-pins') {
-    state.pinned = $$('[data-pin-id]:checked').map(input => input.dataset.pinId);
-    save();
-    drawChats();
-    closeDialog();
-    return;
-  }
-  if (action === 'call' || action === 'video-call') {
-    if (currentUser?.isPreview) return toast('Calls need a signed-in conversation.');
-    window.ChatterCalls?.start(action === 'video-call' ? 'video' : 'audio');
-    return;
-  }
-  if (action === 'details') {
-    const chat = getChat();
-    showDialog(`<h2 class="dialog-title">${esc(chat?.name || 'Conversation')}</h2><p class="dialog-copy">${chat?.group ? 'Group conversation' : 'A place for good conversations.'}</p><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat?.id || '')}">${state.pinned.includes(chat?.id) ? 'Unpin conversation' : 'Pin conversation'}</button>${chat?.cloud && chat.group ? '<button class="button-secondary" data-action="leave-group">Leave group</button>' : ''}</div>`);
-    return;
-  }
-  if (action === 'toggle-pin') {
-    if (state.pinned.includes(id)) state.pinned = state.pinned.filter(item => item !== id);
-    else state.pinned.push(id);
-    save();
-    drawChats();
-    closeDialog();
-    return;
-  }
-  if (action === 'leave-group') {
-    const chat = getChat();
-    if (!chat?.cloud) return;
-    try {
-      await db.collection('chats').doc(chat.firestoreId).update({
-        participants: firebase.firestore.FieldValue.arrayRemove(currentUser.uid),
-        admins: firebase.firestore.FieldValue.arrayRemove(currentUser.uid),
-        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-      closeDialog();
-      closeChat();
-      toast('You left the group.');
-    } catch {
-      toast('Could not leave the group.');
-    }
-    return;
-  }
-  if (action === 'orbit-zoom-in' || action === 'orbit-zoom-out' || action === 'orbit-zoom-reset') {
-    orbitZoom = action === 'orbit-zoom-reset' ? 1 : Math.max(.7, Math.min(1.35, orbitZoom + (action === 'orbit-zoom-in' ? .1 : -.1)));
-    drawOrbit();
-    return;
-  }
-  if (action === 'orbit-sound') {
-    const toggle = $('.orbit-sound-toggle');
-    const enabled = toggle?.getAttribute('aria-pressed') !== 'true';
-    toggle?.setAttribute('aria-pressed', String(enabled));
-    if (toggle) toggle.textContent = enabled ? '♪ Sound on' : '♪ Sound off';
-    try {
-      if (enabled) {
-        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-        if (AudioContextClass && !orbitOscillator) {
-          orbitAudioContext = orbitAudioContext || new AudioContextClass();
-          orbitOscillator = orbitAudioContext.createOscillator();
-          orbitGain = orbitAudioContext.createGain();
-          orbitOscillator.type = 'sine';
-          orbitOscillator.frequency.value = 110;
-          orbitGain.gain.value = .008;
-          orbitOscillator.connect(orbitGain).connect(orbitAudioContext.destination);
-          orbitOscillator.start();
-        }
-        orbitAudioContext?.resume();
-      } else if (orbitOscillator) {
-        orbitOscillator.stop();
-        orbitOscillator = null;
-        orbitGain = null;
-      }
-    } catch (error) {
-      console.warn('Orbit audio is unavailable:', error);
-      toast('Sound is not available in this browser.');
-    }
-    return;
-  }
-  if (action === 'enable-notifications') return toggleNotifications();
-  if (action === 'view-saved-messages') return renderSaved();
-  if (action === 'remove-saved') {
-    state.saved.splice(Number(button.dataset.index), 1);
-    save();
-    renderSaved();
-    return;
-  }
-  if (action === 'reply-message') {
-    const chat = getChat(),
-      msg = chat?.messages.find(item => item.id === id);
-    pendingReply = msg?.text || 'Shared a file';
-    $('#replyToName').textContent = msg?.senderName || chat?.name || 'Friend';
-    $('#replyPreview').classList.remove('hidden');
-    $('#messageInput').focus();
-    return;
-  }
-  if (action === 'cancel-reply') {
-    pendingReply = '';
-    $('#replyPreview').classList.add('hidden');
-    return;
-  }
-  if (action === 'save-message') {
-    const msg = getChat()?.messages.find(item => item.id === id);
-    if (msg) {
-      state.saved.unshift({
-        text: msg.text || 'Shared media',
-        chatName: getChat().name,
-        time: msg.time || formatClock(),
-        id
-      });
-      save();
-      toast('Message saved ☆');
-    }
-    return;
-  }
-  if (action === 'edit-message') {
-    const msg = getChat()?.messages.find(item => item.id === id);
-    if (!msg) return;
-    const text = prompt('Edit your message', msg.text || '');
-    if (text === null || !text.trim()) return;
-    if (getChat().cloud && db) {
-      db.collection('chats').doc(getChat().firestoreId).collection('messages').doc(id).update({
-        text: text.trim(),
-        editedAt: firebase.firestore.FieldValue.serverTimestamp()
-      }).catch(() => toast('Could not edit message.'));
-    } else {
-      msg.text = text.trim();
-      msg.editedAt = Date.now();
-      save();
-      drawMessages();
-    }
-    return;
-  }
-  if (action === 'open-mystery') return openMystery(id);
-  if (action === 'composer-menu') {
-    const menu = $('#composerMenu');
-    menu.classList.toggle('hidden');
-    button.setAttribute('aria-expanded', String(!menu.classList.contains('hidden')));
-    return;
-  }
-  if (action === 'attachment') {
-    $('#composerMenu').classList.add('hidden');
-    $('#attachmentInput').click();
-    return;
-  }
-  if (action === 'emoji') {
-    $('#messageInput').value += ' ✨';
-    $('#messageInput').focus();
-    $('#composerMenu').classList.add('hidden');
-    return;
-  }
-  if (action === 'pulse-message') {
-    $('#composerMenu').classList.add('hidden');
-    return sendMessage({
-      text: 'A little hello',
-      kind: 'pulse',
-      pulsePattern: [2, 4, 3, 6, 2]
-    });
-  }
-  if (action === 'mystery-compose') {
-    $('#composerMenu').classList.add('hidden');
-    const text = prompt('Write a surprise message:');
-    if (text?.trim()) {
-      const chat = getChat();
-      if (chat?.cloud && db) sendCloudSpecial(chat, text.trim(), 'mystery');
-      else sendMessage({
-        text: text.trim(),
-        kind: 'mystery'
-      });
-    }
-    return;
-  }
-  if (action === 'voice-postcard') {
-    $('#composerMenu').classList.add('hidden');
-    return recordVoiceMessage();
-  }
-  if (action === 'dialog-back') return closeDialog();
-}
-async function sendCloudSpecial(chat, text, kind) {
-  try {
-    await db.collection('chats').doc(chat.firestoreId).collection('messages').add({
-      text,
-      senderId: currentUser.uid,
-      senderName: state.name,
-      messageKind: kind,
-      openedBy: [],
-      createdAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-    await db.collection('chats').doc(chat.firestoreId).update({
-      lastMessage: kind === 'mystery' ? '🎁 Mystery Drop' : text,
-      lastSenderId: currentUser.uid,
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
-  } catch (error) {
-    console.error(error);
-    toast('Could not send that message.');
-  }
-}
 async function recordVoiceMessage() {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Voice recording is not supported in this browser.');
   try {
@@ -1568,32 +817,402 @@ async function recordVoiceMessage() {
   }
 }
 
+
+function startAuthentication() {
+  try {
+    if (!window.firebase?.auth || !window.firebase?.firestore) throw new Error('The sign-in service did not load. Check your connection and refresh.');
+    if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    auth = firebase.auth();
+    db = firebase.firestore();
+  } catch (error) {
+    console.error('Firebase startup:', error);
+    showAuthError(error.message);
+  }
+  $('#authModeToggle')?.addEventListener('click', () => {
+    const signup = $('#nameField').classList.contains('hidden');
+    $('#nameField').classList.toggle('hidden', !signup);
+    $('#forgotPassword').classList.toggle('hidden', signup);
+    $('#authTitle').textContent = signup ? 'Create your account' : 'Welcome back';
+    $('#authCopy').textContent = signup ? 'A little closer starts with an account.' : 'Sign in to continue to your conversations.';
+    $('#authSubmit').textContent = signup ? 'Create account' : 'Sign in';
+    $('#authModeToggle').textContent = signup ? 'Sign in' : 'Create an account';
+    $('#authSwitchText').textContent = signup ? 'Already have an account?' : 'New to ChatterX?';
+    $('#authPassword').autocomplete = signup ? 'new-password' : 'current-password';
+    showAuthError('');
+  });
+  $('#authForm')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    showAuthError('');
+    const emailInput = $('#authEmail'), email = emailInput.value.trim(), password = $('#authPassword').value;
+    const signup = !$('#nameField').classList.contains('hidden');
+    if (!email || !password) return showAuthError('Enter your email address and password.');
+    if (!emailInput.validity.valid) return showAuthError('Enter a valid email address.');
+    if (!auth) return showAuthError('The sign-in service is unavailable. Refresh the page.');
+    if (signup && !$('#authName').value.trim()) return showAuthError('Enter your name to create an account.');
+    const button = $('#authSubmit'), originalText = signup ? 'Create account' : 'Sign in';
+    button.disabled = true;
+    button.textContent = signup ? 'Creating account…' : 'Signing in…';
+    try {
+      let result;
+      if (signup) {
+        result = await auth.createUserWithEmailAndPassword(email, password);
+        await result.user.updateProfile({ displayName: $('#authName').value.trim() });
+      } else result = await auth.signInWithEmailAndPassword(email, password);
+      if (result.user && currentUser?.uid !== result.user.uid) restoreState(result.user);
+    } catch (error) {
+      console.error('Authentication failed:', error);
+      showAuthError(friendlyAuthError(error));
+    } finally {
+      button.disabled = false;
+      button.textContent = originalText;
+    }
+  });
+  $('#forgotPassword')?.addEventListener('click', async () => {
+    const emailInput = $('#authEmail'), email = emailInput.value.trim();
+    if (!email) return showAuthError('Enter your email address first.');
+    if (!emailInput.validity.valid) return showAuthError('Enter a valid email address.');
+    if (!auth) return showAuthError('The sign-in service is unavailable.');
+    const button = $('#forgotPassword');
+    button.disabled = true;
+    try {
+      await auth.sendPasswordResetEmail(email);
+      showAuthError('Password reset email sent. Check your inbox.');
+    } catch (error) {
+      showAuthError(friendlyAuthError(error));
+    } finally { button.disabled = false; }
+  });
+  if (auth) auth.onAuthStateChanged(user => {
+    if (user && currentUser?.uid !== user.uid) restoreState(user);
+    else if (!user) {
+      stopSubscriptions();
+      currentUser = null; state = null;
+      $('#appShell').classList.add('hidden');
+      $('#authScreen').classList.remove('hidden');
+    }
+  }, error => {
+    console.error(error);
+    showAuthError('Could not check your sign-in. Refresh and try again.');
+  });
+}
+
+/* ---------- profile ---------- */
+function drawProfile() {
+  if (!state) return;
+  $('#sidebarName').textContent = state.name;
+  $('#profileName').textContent = state.name;
+  $('#profileBio').textContent = state.bio || '';
+  $('#profileMessageCount').textContent = state.messageCount || 0;
+  $('#profileFriendCount').textContent = state.people.length;
+  $('#friendId').textContent = state.friendId || 'Setting up…';
+  $('#publicToggle').checked = state.publicId !== false;
+  $('#sidebarAvatar').innerHTML = avatar(state.name, state.photoURL, 'sm');
+  $('#mobileAvatar').innerHTML = avatar(state.name, state.photoURL, 'sm');
+  $('#profileAvatar').innerHTML = avatar(state.name, state.photoURL, 'xl');
+  $('.profile-handle').textContent = `@${(state.name || 'friend').toLowerCase().trim().replace(/[^a-z0-9]+/g, '.')}`;
+  if (typeof socialRedraw === 'function') socialRedraw();
+}
+function editProfileDialog() {
+  showDialog(`<h2 class="dialog-title">Edit profile</h2><label class="field-label">Name<input class="dialog-input" id="editName" maxlength="40" value="${esc(state.name)}"></label><label class="field-label">About you<textarea class="dialog-input" id="editBio" maxlength="160" rows="3">${esc(state.bio || '')}</textarea></label><div class="dialog-actions"><button class="button-primary" data-action="save-profile">Save changes</button></div>`);
+}
+async function saveProfile() {
+  const name = $('#editName').value.trim(), bio = $('#editBio').value.trim();
+  if (!name) return toast('Your name can’t be empty.');
+  state.name = name; state.bio = bio;
+  save(); drawProfile(); closeDialog();
+  try {
+    await auth.currentUser.updateProfile({ displayName: name });
+    await db.collection('users').doc(ME()).update({ name, bio });
+  } catch (error) {
+    console.error(error);
+    toast('Saved here, but could not sync your profile yet.');
+  }
+}
+async function changePhoto(file) {
+  if (!file) return;
+  try {
+    const media = await uploadWithToast(file, 'Uploading photo');
+    state.photoURL = media.url;
+    save(); drawProfile(); redrawAll();
+    await db.collection('users').doc(ME()).update({ photoURL: media.url });
+    toast('Profile photo updated ✨');
+  } catch (error) {
+    console.error(error);
+    toast(error.message || 'Could not update your photo.');
+  }
+}
+function incomingCallNotice(data) {
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try { new Notification(data.title, { body: data.type === 'video' ? 'Incoming video call' : 'Incoming voice call', icon: 'icon.svg' }); return; } catch {}
+  }
+  toast(data.title);
+}
+async function toggleNotifications() {
+  if (!('Notification' in window)) return toast('Notifications are not supported in this browser.');
+  const permission = await Notification.requestPermission();
+  $('#notificationStatus').textContent = permission === 'granted' ? 'Notifications are on for this device.' : 'Notifications are off in your browser settings.';
+  toast(permission === 'granted' ? 'Notifications enabled.' : 'Notification permission was not granted.');
+}
+function renderSaved() {
+  const items = state.saved || [];
+  showDialog(`<h2 class="dialog-title">Saved messages</h2><div class="saved-message-list">${items.map((item, index) => `<article><p>${esc(item.text)}</p><small>${esc(item.chatName || 'Conversation')} · ${esc(item.time || '')}</small><button class="text-button danger" data-action="remove-saved" data-index="${index}">Remove</button></article>`).join('') || '<p class="dialog-copy">Nothing saved yet. Tap a message, then the star, to keep it here.</p>'}</div>`);
+}
+
+/* ---------- new chat, groups, details ---------- */
+function personRow(person, action = 'start-chat') {
+  return `<button type="button" class="person-row" data-action="${action}" data-uid="${esc(person.id)}">${avatar(person.name, person.photoURL)}<span><strong>${esc(person.name || 'Friend')}</strong><small>${esc(person.bio || 'On ChatterX')}</small></span>${icon('send')}</button>`;
+}
+function newChatDialog() {
+  showDialog(`<h2 class="dialog-title">New message</h2><button type="button" class="person-row accent" data-action="new-group">${`<span class="avatar group">${icon('users')}</span>`}<span><strong>New group</strong><small>Chat with several friends</small></span>${icon('plus')}</button><div class="dialog-list">${state.people.map(person => personRow(person)).join('') || '<div class="empty-note"><p>You have no friends yet.</p><button class="button-primary" data-action="go-discover">Find people</button></div>'}</div>`);
+}
+function groupDialog() {
+  showDialog(`<h2 class="dialog-title">New group</h2><label class="field-label">Group name<input class="dialog-input" id="groupName" maxlength="50" placeholder="The good ones"></label><div class="field-label">Add friends</div><div class="dialog-list" id="groupFriends">${state.people.map(person => `<label class="person-row check"><input type="checkbox" value="${esc(person.id)}">${avatar(person.name, person.photoURL)}<span><strong>${esc(person.name || 'Friend')}</strong></span></label>`).join('') || '<p class="dialog-copy">Add friends first to make a group.</p>'}</div><div class="dialog-actions"><button type="button" class="button-primary" data-action="create-group">Create group</button></div>`);
+}
+async function createGroup() {
+  const name = $('#groupName')?.value.trim(), ids = $$('#groupFriends input:checked').map(input => input.value);
+  if (!name) return toast('Give your group a name.');
+  if (!ids.length) return toast('Choose at least one friend.');
+  try {
+    const ref = await db.collection('chats').add({
+      type: 'group', group: true, name: name.slice(0, 50),
+      participants: [...new Set([ME(), ...ids])], admins: [ME()], createdBy: ME(),
+      memberNames: { [ME()]: state.name }, lastMessage: '', updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    closeDialog();
+    toast('Group created!');
+    const wait = setInterval(() => { if (getChat(ref.id)) { clearInterval(wait); openChat(ref.id); } }, 250);
+    setTimeout(() => clearInterval(wait), 5000);
+  } catch (error) {
+    console.error(error);
+    toast('Could not create the group.');
+  }
+}
+function detailsDialog() {
+  const chat = getChat();
+  if (!chat) return;
+  const pinned = state.pinned.includes(chat.id);
+  if (chat.group) {
+    const members = (chat.members || []).map(uid => `<div class="person-row static">${avatar(nameOf(uid, chat.memberNames?.[uid] || 'Member'), photoOf(uid))}<span><strong>${esc(nameOf(uid, chat.memberNames?.[uid] || 'Member'))}${uid === ME() ? ' (you)' : ''}</strong></span></div>`).join('');
+    showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2><p class="dialog-copy">${chat.members.length} members</p></div><div class="dialog-list">${members}</div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary danger" data-action="leave-group">Leave group</button></div>`);
+    return;
+  }
+  const person = { ...(profiles.get(chat.otherId) || {}), ...(state.people.find(p => p.id === chat.otherId) || {}) };
+  const stats = state.orbit[chat.otherId] || {};
+  const since = person.friendSince ? new Date(person.friendSince).toLocaleDateString([], { dateStyle: 'medium' }) : '';
+  showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2>${person.bio ? `<p class="dialog-copy">${esc(person.bio)}</p>` : ''}</div><div class="detail-stats"><div><small>Friends since</small><strong>${esc(since || '—')}</strong></div><div><small>Time chatting</small><strong>${esc(fmtDuration(stats.seconds || 0))}</strong></div><div><small>Messages you sent</small><strong>${(stats.sent || 0).toLocaleString()}</strong></div></div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="see-orbit" data-uid="${esc(chat.otherId)}">${icon('planet', 'ic-planet')} See in Orbit</button></div>`);
+}
+
+async function sendCloudSpecial(chat, text, kind) {
+  try {
+    await db.collection('chats').doc(chat.firestoreId).collection('messages').add({
+      text, senderId: ME(), senderName: state.name, messageKind: kind, openedBy: [],
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    await db.collection('chats').doc(chat.firestoreId).update({
+      lastMessage: kind === 'mystery' ? '🎁 Mystery drop' : text, lastSenderId: ME(),
+      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    if (typeof orbitRecordSent === 'function') orbitRecordSent(chat);
+  } catch (error) {
+    console.error(error);
+    toast('Could not send that message.');
+  }
+}
+async function openMystery(id) {
+  const chat = getChat();
+  if (!chat?.cloud) return;
+  try {
+    await db.collection('chats').doc(chat.firestoreId).collection('messages').doc(id).update({
+      openedBy: firebase.firestore.FieldValue.arrayUnion(ME())
+    });
+  } catch (error) {
+    console.error(error);
+    toast('Could not open this surprise.');
+  }
+}
+
+const EMOJIS = '😀 😂 🥹 😍 😘 😎 🤔 😅 😭 🥳 😴 🤗 👍 👏 🙏 💪 🔥 ✨ 💜 ❤️ 💙 🎉 🎶 🌙 ☕ 🍕 🌈 🚀 👀 😮‍💨 🤝 🙌'.split(' ');
+function toggleEmojiPanel() {
+  const panel = $('#emojiPanel');
+  if (!panel.dataset.ready) {
+    panel.innerHTML = EMOJIS.map(e => `<button type="button" data-action="emoji-insert" data-emoji="${e}">${e}</button>`).join('');
+    panel.dataset.ready = '1';
+  }
+  $('#composerMenu').classList.add('hidden');
+  panel.classList.toggle('hidden');
+}
+
+/* ---------- actions ---------- */
+async function handleAction(action, button) {
+  const id = button.dataset.id;
+  const menu = $('#composerMenu');
+  switch (action) {
+    case 'new-chat': return newChatDialog();
+    case 'new-group': return groupDialog();
+    case 'create-group': return createGroup();
+    case 'start-chat': return startDirectChat(button.dataset.uid);
+    case 'go-discover': closeDialog(); return switchView('discover');
+    case 'close-chat': return closeChat();
+    case 'edit-profile': return editProfileDialog();
+    case 'save-profile': return saveProfile();
+    case 'change-photo': return $('#photoInput').click();
+    case 'signout': return void auth?.signOut();
+    case 'reset':
+      if (confirm('Clear cached app data on this device?')) {
+        localStorage.removeItem(`chatterx-state-${ME()}`);
+        location.reload();
+      }
+      return;
+    case 'copy-id':
+      try { await navigator.clipboard.writeText($('#friendId').textContent); toast('Friend ID copied.'); }
+      catch { toast('Could not copy your Friend ID.'); }
+      return;
+    case 'call': case 'video-call':
+      return window.ChatterCalls?.start(action === 'video-call' ? 'video' : 'audio');
+    case 'details': case 'chat-profile': return detailsDialog();
+    case 'toggle-pin':
+      state.pinned = state.pinned.includes(id) ? state.pinned.filter(item => item !== id) : [...state.pinned, id];
+      save(); drawChats(); closeDialog();
+      return toast(state.pinned.includes(id) ? 'Conversation pinned.' : 'Conversation unpinned.');
+    case 'leave-group': {
+      const chat = getChat();
+      if (!chat?.cloud || !confirm('Leave this group?')) return;
+      try {
+        await db.collection('chats').doc(chat.firestoreId).update({
+          participants: firebase.firestore.FieldValue.arrayRemove(ME()),
+          admins: firebase.firestore.FieldValue.arrayRemove(ME()),
+          updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        closeDialog(); closeChat(); toast('You left the group.');
+      } catch { toast('Could not leave the group.'); }
+      return;
+    }
+    case 'enable-notifications': return toggleNotifications();
+    case 'view-saved-messages': return renderSaved();
+    case 'remove-saved': state.saved.splice(Number(button.dataset.index), 1); save(); return renderSaved();
+    case 'reply-message': {
+      const chat = getChat(), msg = chat?.messages.find(item => item.id === id);
+      pendingReply = (msg?.text || 'Shared media').slice(0, 120);
+      $('#replyToName').textContent = msg?.senderId === ME() ? 'yourself' : (msg?.senderName || chatName(chat));
+      $('#replyPreview').classList.remove('hidden');
+      $('#messageInput').focus();
+      return;
+    }
+    case 'cancel-reply': pendingReply = ''; return $('#replyPreview').classList.add('hidden');
+    case 'copy-message': {
+      const msg = getChat()?.messages.find(item => item.id === id);
+      try { await navigator.clipboard.writeText(msg?.text || ''); toast('Copied.'); } catch { toast('Could not copy.'); }
+      return;
+    }
+    case 'save-message': {
+      const msg = getChat()?.messages.find(item => item.id === id);
+      if (msg) {
+        state.saved.unshift({ text: msg.text || 'Shared media', chatName: chatName(getChat()), time: msg.time || formatClock(), id });
+        save(); toast('Message saved ⭐');
+      }
+      return;
+    }
+    case 'edit-message': {
+      const msg = getChat()?.messages.find(item => item.id === id);
+      if (!msg) return;
+      editingMessageId = id;
+      showDialog(`<h2 class="dialog-title">Edit message</h2><textarea class="dialog-input" id="editMessageText" rows="4" maxlength="2000">${esc(msg.text || '')}</textarea><div class="dialog-actions"><button class="button-primary" data-action="save-edit">Save</button></div>`);
+      return;
+    }
+    case 'save-edit': {
+      const text = $('#editMessageText').value.trim(), chat = getChat();
+      if (!text || !chat) return;
+      try {
+        await db.collection('chats').doc(chat.firestoreId).collection('messages').doc(editingMessageId).update({
+          text, editedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
+        closeDialog();
+      } catch { toast('Could not edit the message.'); }
+      return;
+    }
+    case 'open-mystery': return openMystery(id);
+    case 'play-pulse': {
+      const pattern = (button.dataset.pattern || '').split(',').map(Number).filter(Boolean);
+      button.classList.add('playing');
+      setTimeout(() => button.classList.remove('playing'), 900);
+      try { navigator.vibrate?.(pattern.flatMap(n => [50, n * 35])); } catch {}
+      return;
+    }
+    case 'composer-menu':
+      $('#emojiPanel').classList.add('hidden');
+      menu.classList.toggle('hidden');
+      button.setAttribute('aria-expanded', String(!menu.classList.contains('hidden')));
+      return;
+    case 'attachment': menu.classList.add('hidden'); return $('#attachmentInput').click();
+    case 'emoji-panel': return toggleEmojiPanel();
+    case 'emoji-insert': {
+      const input = $('#messageInput'), start = input.selectionStart ?? input.value.length;
+      input.value = input.value.slice(0, start) + button.dataset.emoji + input.value.slice(input.selectionEnd ?? start);
+      input.focus(); input.selectionStart = input.selectionEnd = start + button.dataset.emoji.length;
+      return;
+    }
+    case 'pulse-message':
+      menu.classList.add('hidden');
+      return sendMessage({ text: '', kind: 'pulse', pulsePattern: [2, 4, 3, 6, 2, 5, 3] });
+    case 'mystery-compose':
+      menu.classList.add('hidden');
+      showDialog(`<h2 class="dialog-title">Mystery drop</h2><p class="dialog-copy">Write a surprise. Your friend taps to reveal it.</p><textarea class="dialog-input" id="mysteryText" rows="3" maxlength="500" placeholder="Something nice…"></textarea><div class="dialog-actions"><button class="button-primary" data-action="send-mystery">Send surprise</button></div>`);
+      return;
+    case 'send-mystery': {
+      const text = $('#mysteryText').value.trim(), chat = getChat();
+      if (!text || !chat) return;
+      closeDialog();
+      return sendCloudSpecial(chat, text, 'mystery');
+    }
+    case 'voice-postcard': menu.classList.add('hidden'); return recordVoiceMessage();
+    case 'stop-voice': {
+      const recorder = window.activeVoiceRecorder;
+      if (recorder?.state === 'recording') recorder.stop();
+      window.activeVoiceRecorder = null;
+      return;
+    }
+    case 'cancel-voice': {
+      window.voiceRecorderCancelled = true;
+      const recorder = window.activeVoiceRecorder;
+      if (recorder?.state === 'recording') recorder.stop();
+      window.activeVoiceRecorder = null;
+      return closeDialog();
+    }
+    case 'dialog-back': return closeDialog();
+  }
+}
+
 function initEvents() {
   document.addEventListener('click', event => {
     const chatButton = event.target.closest('[data-chat-id]');
-    if (chatButton) {
-      openChat(chatButton.dataset.chatId);
-      return;
-    }
+    if (chatButton) return void openChat(chatButton.dataset.chatId);
     const viewButton = event.target.closest('[data-view]');
-    if (viewButton) {
-      switchView(viewButton.dataset.view);
-      return;
-    }
-    const momentButton = event.target.closest('[data-moment-id]');
-    if (momentButton) {
-      switchView('moments');
-      return;
-    }
+    if (viewButton) return void switchView(viewButton.dataset.view);
     const button = event.target.closest('[data-action]');
-    if (button) handleAction(button.dataset.action, button);
+    if (button) return void handleAction(button.dataset.action, button);
+    const bubble = event.target.closest('.message-bubble');
+    if (bubble && !event.target.closest('a,button,video,audio')) {
+      const row = bubble.closest('.message-row');
+      $$('.message-row.show-actions').forEach(item => item !== row && item.classList.remove('show-actions'));
+      row.classList.toggle('show-actions');
+      return;
+    }
+    if (!event.target.closest('.composer-wrap')) {
+      $('#composerMenu')?.classList.add('hidden');
+      $('#emojiPanel')?.classList.add('hidden');
+    }
   });
-  $('#messageForm')?.addEventListener('submit', async event => {
+  $('#messageForm')?.addEventListener('submit', event => {
     event.preventDefault();
     const text = $('#messageInput').value.trim();
-    if (text) await sendMessage({
-      text
-    });
+    if (text) sendMessage({ text });
+  });
+  $$('.send-button, .composer-tool').forEach(node => node.addEventListener('pointerdown', event => event.preventDefault()));
+  $('#messageInput')?.addEventListener('input', autosize);
+  $('#messageInput')?.addEventListener('keydown', event => {
+    if (event.key === 'Enter' && !event.shiftKey && window.matchMedia('(pointer:fine)').matches) {
+      event.preventDefault();
+      $('#messageForm').requestSubmit();
+    }
   });
   $('#chatSearch')?.addEventListener('input', drawChats);
   $$('[data-filter]').forEach(button => button.addEventListener('click', () => {
@@ -1601,94 +1220,61 @@ function initEvents() {
     $$('[data-filter]').forEach(item => item.classList.toggle('selected', item === button));
     drawChats();
   }));
-  $('#peopleSearchButton')?.addEventListener('click', searchPeople);
-  $('#peopleSearch')?.addEventListener('keydown', event => {
-    if (event.key === 'Enter') searchPeople();
-  });
-  $('#refreshPeople')?.addEventListener('click', () => {
-    renderPeople(state?.people || []);
-    loadFriends();
-  });
   $$('.theme-option').forEach(button => button.addEventListener('click', () => {
-    state.theme = button.dataset.theme;
-    document.documentElement.dataset.theme = state.theme;
+    applyTheme(button.dataset.theme);
     save();
-    $$('.theme-option').forEach(item => item.classList.toggle('selected', item === button));
-    if (db && !currentUser?.isPreview) db.collection('users').doc(currentUser.uid).update({
-      theme: state.theme
-    }).catch(() => {});
+    db?.collection('users').doc(ME()).update({ theme: state.theme }).catch(() => {});
   }));
   $('#publicToggle')?.addEventListener('change', event => {
     state.publicId = event.target.checked;
     save();
-    if (db && !currentUser?.isPreview) db.collection('users').doc(currentUser.uid).update({
-      isPublic: state.publicId
-    }).catch(() => toast('Could not sync privacy setting.'));
+    db?.collection('users').doc(ME()).update({ isPublic: state.publicId }).catch(() => toast('Could not sync the privacy setting.'));
+    if (typeof syncMomentPrivacy === 'function') syncMomentPrivacy(state.publicId);
   });
-  $('#muteCallsToggle')?.addEventListener('change', event => {
-    state.muteCalls = event.target.checked;
-    save();
-  });
+  $('#muteCallsToggle')?.addEventListener('change', event => { state.muteCalls = event.target.checked; save(); });
   $('#attachmentInput')?.addEventListener('change', async event => {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
     try {
-      toast('Uploading your file…');
-      const media = await uploadToCloudinary(file);
-      await sendMessage({
-        text: '',
-        media
-      });
-    } catch (error) {
-      toast(error.message);
-    }
+      const media = await uploadWithToast(file);
+      toast('Sent ✨');
+      await sendMessage({ text: '', media });
+    } catch (error) { toast(error.message); }
   });
-  $('#momentMediaInput')?.addEventListener('change', event => {
-    activeUpload = event.target.files?.[0] || null;
+  $('#photoInput')?.addEventListener('change', event => {
+    const file = event.target.files?.[0];
     event.target.value = '';
-    const label = $('#momentAttachmentName');
-    if (label) label.textContent = activeUpload?.name || '';
+    changePhoto(file);
   });
-  $('#appDialog')?.addEventListener('close', () => {
-    activeUpload = null;
-  });
+  $('#appDialog')?.addEventListener('click', event => { if (event.target === event.currentTarget) closeDialog(); });
   window.addEventListener('popstate', event => {
     if (!currentUser) return;
-    const route = event.state?.chatterxApp ? event.state : {
-      view: 'chats'
-    };
+    const route = event.state?.chatterxApp ? event.state : { view: 'chats', chatId: null };
     switchView(route.view || 'chats', false);
-    if (route.chatId) openChat(route.chatId);
+    if ((route.view || 'chats') === 'chats') {
+      if (route.chatId) showChat(route.chatId);
+      else { hideChat(); drawChats(); }
+    }
   });
   document.addEventListener('keydown', event => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
+      switchView('chats');
       $('#chatSearch')?.focus();
     }
     if (event.key === 'Escape' && !$('#appDialog')?.open && selectedId) closeChat();
   });
-  document.addEventListener('click', event => {
-    const action = event.target.closest('[data-action]')?.dataset.action;
-    if (action === 'stop-voice') {
-      const recorder = window.activeVoiceRecorder;
-      if (recorder?.state === 'recording') recorder.stop();
-      window.activeVoiceRecorder = null;
-    }
-    if (action === 'cancel-voice') {
-      window.voiceRecorderCancelled = true;
-      const recorder = window.activeVoiceRecorder;
-      if (recorder?.state === 'recording') recorder.stop();
-      window.activeVoiceRecorder = null;
-      closeDialog();
-    }
-  });
 }
-try {
-  initEvents();
-  startAuthentication();
-} catch (error) {
-  console.error('App failed to start:', error);
-  const authError = $('#authError');
-  if (authError) authError.textContent = 'The app could not start. Please refresh the page.';
-}
+
+document.addEventListener('DOMContentLoaded', () => {
+  try {
+    initEvents();
+    startAuthentication();
+    if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+  } catch (error) {
+    console.error('App failed to start:', error);
+    const authError = $('#authError');
+    if (authError) authError.textContent = 'The app could not start. Please refresh the page.';
+  }
+});
