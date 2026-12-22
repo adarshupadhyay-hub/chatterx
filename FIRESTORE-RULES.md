@@ -1,60 +1,18 @@
-# Firestore rules to add
+# Firestore rules
 
-Copy these into your existing rules, inside `match /databases/{database}/documents { ... }`.
-I could not see your current rules, so merge these with what you already have
-(keep your existing `users`, `chats`, `friendRequests`, `capsules`, `presence` rules).
-Multiple `allow` rules for the same action are OR-ed together, so adding these blocks will not break existing ones.
+Open `firestore.rules`, copy ALL of it, and paste it over your rules in
+Firebase Console -> Firestore Database -> Rules, then press **Publish**.
+It replaces your current rules and keeps everything you had.
 
-```
-// ---- Orbit: private per-user stats about friends ----
-match /users/{uid}/orbit/{friendId} {
-  allow read, write: if request.auth != null && request.auth.uid == uid;
-}
+## What I changed (marked NEW or FIX inside the file)
+FIX  Messages and Moments: the app sends empty `mediaUrl`/`mediaType` ('') for text-only posts, which the old rule rejected.
+FIX  Messages: allowed the fields the app really sends (from, time, messageKind, pulsePattern, openedBy...).
+FIX  Moments: allowed `authorName` and `authorPhoto`; split read into `get` (keeps the 24h check) and `list`
+     (works for the queries the app runs, so friends' and public Moments load).
+NEW  Reactions, poll votes, shared-list edits, opening mystery drops (members may only change their own entry).
+NEW  `chats/{id}/meta/{uid}` for the typing dots and seen ticks.
+NEW  Friend requests: a sender can re-send a request that was declined.
+NEW  Orbit stats: values must be plain numbers.
 
-// ---- Typing indicator + read ticks (NEW) ----
-match /chats/{chatId}/meta/{uid} {
-  allow read: if request.auth != null
-    && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
-  allow write: if request.auth != null && request.auth.uid == uid
-    && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
-}
-
-// ---- Reactions, poll votes, shared-list edits (NEW) ----
-// Any chat member may change ONLY these three fields on a message.
-match /chats/{chatId}/messages/{messageId} {
-  allow update: if request.auth != null
-    && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
-    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions', 'votes', 'items']);
-}
-
-// ---- Moments ----
-match /moments/{id} {
-  allow read: if request.auth != null && (
-    resource.data.authorId == request.auth.uid ||
-    resource.data.isPublic == true ||
-    exists(/databases/$(database)/documents/users/$(request.auth.uid)/friends/$(resource.data.authorId))
-  );
-  allow create: if request.auth != null && request.resource.data.authorId == request.auth.uid;
-  allow update, delete: if request.auth != null && resource.data.authorId == request.auth.uid;
-  match /likes/{uid} {
-    allow read: if request.auth != null;
-    allow create, delete: if request.auth != null && request.auth.uid == uid;
-  }
-  match /comments/{commentId} {
-    allow read: if request.auth != null;
-    allow create: if request.auth != null && request.resource.data.authorId == request.auth.uid;
-  }
-  match /relayEntries/{uid} {
-    allow read: if request.auth != null;
-    allow write: if request.auth != null && request.auth.uid == uid;
-  }
-}
-```
-
-Also check:
-- `users/{uid}` lets the owner update **`photoURL`** and lets signed-in users read profiles with `isPublic == true`.
-- If your existing message **create** rule lists allowed fields, add `messageKind`, `pollQuestion`, `pollOptions`, `votes`,
-  `todoTitle`, `items`, `reactions`.
-
-## One-time index for Discover
-If the browser console shows "The query requires an index" with a link, open it and press **Create index**.
+## One-time index
+If the browser console says "The query requires an index" with a link, open it and press Create index.

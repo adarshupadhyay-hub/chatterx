@@ -1,0 +1,623 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ───────────── Helpers ─────────────
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function me() {
+      return request.auth.uid;
+    }
+
+    function isMe(uid) {
+      return signedIn() && me() == uid;
+    }
+
+    function isText(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    // Optional Cloudinary media on moments.
+    // FIX: the app always sends mediaUrl: '' and mediaType: '' for text-only posts,
+    // so an empty value must be allowed (the old rule rejected '' for both).
+    function validMedia(d) {
+      return (!('mediaUrl' in d)
+          || d.mediaUrl == ''
+          || (isText(d.mediaUrl, 2000) && d.mediaUrl.matches('^https://.*')))
+        && d.get('mediaType', '') in ['', 'image', 'video'];
+    }
+
+    // Messages also allow voice notes (audio) plus an optional duration in seconds
+    // FIX: empty mediaUrl / mediaType ('') are allowed for plain text messages.
+    function validMessageMedia(d) {
+      return (!('mediaUrl' in d)
+          || d.mediaUrl == ''
+          || (isText(d.mediaUrl, 2000) && d.mediaUrl.matches('^https://.*')))
+        && d.get('mediaType', '') in ['', 'image', 'video', 'audio']
+        && (!('duration' in d)
+          || (d.duration is number && d.duration >= 0 && d.duration <= 600));
+    }
+
+    // Pulse messages: comma-separated milliseconds, e.g. "120,80,200,80,300"
+    function validPulse(d) {
+      return !('pulse' in d)
+        || (isText(d.pulse, 400)
+            && d.pulse.size() > 0
+            && d.pulse.matches('^[0-9]{1,4}(,[0-9]{1,4}){0,59}$'));
+    }
+
+    function changed() {
+      return request.resource.data.diff(resource.data).affectedKeys();
+    }
+
+    function isFriend(uid) {
+      return exists(/databases/$(database)/documents/users/$(me())/friends/$(uid));
+    }
+
+    function chat(chatId) {
+      return get(/databases/$(database)/documents/chats/$(chatId)).data;
+    }
+
+    function inChat(chatId) {
+      return signedIn() && me() in chat(chatId).participants;
+    }
+
+    // app.js accepts any of these three as marking a group
+    function isGroup(data) {
+      return data.get('type', '') == 'group'
+        || data.get('isGroup', false) == true
+        || data.get('group', false) == true;
+    }
+
+    function adminOf(data) {
+      return me() in data.get('admins', [])
+        || data.get('admin', '') == me()
+        || data.get('createdBy', '') == me();
+    }
+
+    function isGroupAdmin(chatId) {
+      return inChat(chatId) && isGroup(chat(chatId)) && adminOf(chat(chatId));
+    }
+
+    // ───────────── Users ─────────────
+
+    function validProfile(uid) {
+      let d = request.resource.data;
+      return d.keys().hasOnly(['name', 'bio', 'friendId', 'isPublic', 'createdAt',
+                               'level', 'messageCount', 'theme', 'photoURL'])
+        && isText(d.name, 40) && d.name.size() > 0
+        && isText(d.get('bio', ''), 160)
+        && d.isPublic is bool
+        && (!('photoURL' in d)
+            || (isText(d.photoURL, 2000)
+                && (d.photoURL == '' || d.photoURL.matches('^https://.*'))))
+        && (!('friendId' in d)
+            || getAfter(/databases/$(database)/documents/friendIds/$(d.friendId)).data.uid == uid);
+    }
+
+    // createdAt may be untouched, or set once (when missing) to the server time
+    function createdAtOk() {
+      return !changed().hasAny(['createdAt'])
+        || (!('createdAt' in resource.data)
+            && request.resource.data.createdAt == request.time);
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.isPublic == true;
+
+      allow create: if isMe(uid) && (
+        (validProfile(uid)
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.get('level', 1) == 1
+          && request.resource.data.get('messageCount', 0) == 0)
+        // The app initially creates this document with only a Friend ID.
+        || (request.resource.data.keys().hasOnly(['friendId'])
+          && request.resource.data.friendId.matches('^CX-[A-HJ-NP-Z2-9]{6}$')
+          && getAfter(/databases/$(database)/documents/friendIds/$(request.resource.data.friendId)).data.uid == uid)
+      );
+
+      // Level and message count can only go up by one at a time
+      allow update: if isMe(uid) && (
+        (validProfile(uid)
+          && !changed().hasAny(['friendId'])
+          && createdAtOk()
+          && request.resource.data.get('level', 1) - resource.data.get('level', 1) in [0, 1]
+          && request.resource.data.get('messageCount', 0) - resource.data.get('messageCount', 0) in [0, 1])
+        // Rotate only the Friend ID when the new ID is reserved in the same transaction.
+        || (changed().hasOnly(['friendId'])
+          && request.resource.data.friendId.matches('^CX-[A-HJ-NP-Z2-9]{6}$')
+          && getAfter(/databases/$(database)/documents/friendIds/$(request.resource.data.friendId)).data.uid == uid)
+      );
+
+      allow delete: if false;
+
+      // Email, mute settings, unread counts: owner only
+      match /private/{docId} {
+        allow read, write: if isMe(uid);
+      }
+
+      // Orbit: each person's private screen-time / message stats about their friends
+      // (only the owner can read or write; values are plain numbers).
+      match /orbit/{friendId} {
+        allow read: if isMe(uid);
+        allow create, update: if isMe(uid)
+          && request.resource.data.keys().hasOnly(['seconds', 'sent', 'updatedAt'])
+          && (!('seconds' in request.resource.data)
+              || (request.resource.data.seconds is number && request.resource.data.seconds >= 0))
+          && (!('sent' in request.resource.data)
+              || (request.resource.data.sent is number && request.resource.data.sent >= 0));
+        allow delete: if isMe(uid);
+      }
+
+      match /friends/{friendUid} {
+        allow read: if isMe(uid);
+        allow create, update: if (isMe(uid) || isMe(friendUid))
+          && (accepted(uid, friendUid) || accepted(friendUid, uid));
+        allow delete: if isMe(uid) || isMe(friendUid);
+      }
+    }
+
+    // ───────────── Friend IDs (CX-XXXXXX) ─────────────
+
+    match /friendIds/{friendId} {
+      allow get: if signedIn();
+      allow list: if signedIn() && resource.data.uid == me();
+      allow create: if signedIn()
+        && friendId.matches('^CX-[A-HJ-NP-Z2-9]{6}$')
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'createdAt'])
+        && request.resource.data.uid == me()
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(me())).data.friendId == friendId;
+      allow update: if signedIn()
+        && resource.data.uid == me()
+        && friendId.matches('^CX-[A-HJ-NP-Z2-9]{6}$')
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.keys().hasAll(['uid', 'createdAt'])
+        && request.resource.data.uid == me()
+        && request.resource.data.createdAt == request.time
+        && getAfter(/databases/$(database)/documents/users/$(me())).data.friendId == friendId;
+      allow delete: if signedIn() && resource.data.uid == me();
+    }
+
+    // ───────────── Friend requests ─────────────
+
+    function accepted(from, to) {
+      let path = /databases/$(database)/documents/friendRequests/$(from + '_' + to);
+      return existsAfter(path) && getAfter(path).data.status == 'accepted';
+    }
+
+    match /friendRequests/{requestId} {
+      allow get: if signedIn() && me() in requestId.split('_');
+      allow list: if signedIn()
+        && (resource.data.from == me() || resource.data.to == me());
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'status', 'createdAt'])
+        && request.resource.data.from == me()
+        && request.resource.data.to != me()
+        && requestId == me() + '_' + request.resource.data.to
+        && request.resource.data.status == 'pending';
+
+      allow update: if signedIn() && (
+        // The person who received the request can accept or decline it
+        (resource.data.to == me()
+          && resource.data.status == 'pending'
+          && changed().hasOnly(['status'])
+          && request.resource.data.status in ['accepted', 'declined'])
+        // NEW: the sender can send the request again after it was declined
+        || (resource.data.from == me()
+          && resource.data.status == 'declined'
+          && request.resource.data.keys().hasOnly(['from', 'to', 'status', 'createdAt'])
+          && request.resource.data.from == resource.data.from
+          && request.resource.data.to == resource.data.to
+          && request.resource.data.status == 'pending')
+      );
+
+      allow delete: if signedIn() && me() in requestId.split('_');
+    }
+
+    // ───────────── Presence ─────────────
+
+    match /presence/{uid} {
+      allow get: if isMe(uid) || (signedIn() && isFriend(uid));
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['online', 'lastSeen'])
+        && request.resource.data.online is bool
+        && request.resource.data.lastSeen == request.time;
+    }
+
+    // ───────────── Chats and groups ─────────────
+
+    function validNewChat(chatId) {
+      let d = request.resource.data;
+      return me() in d.participants
+        && d.participants.size() == d.participants.toSet().size()
+        && d.createdBy == me()
+        && ((d.type == 'direct'
+              && d.participants.size() == 2
+              && chatId == d.participants[0] + '_' + d.participants[1]
+              && d.participants[0] < d.participants[1]
+              && (isFriend(d.participants[0]) || isFriend(d.participants[1])))
+            || (d.type == 'group'
+              && d.participants.size() >= 2 && d.participants.size() <= 100
+              && d.admins == [me()]
+              && isText(d.name, 50)));
+    }
+
+    function adminEdit() {
+      let d = request.resource.data;
+      return isGroup(resource.data)
+        && adminOf(resource.data)
+        && changed().hasOnly(['name', 'participants', 'admins', 'updatedAt'])
+        && isText(d.name, 50)
+        && d.participants.size() <= 100
+        && d.admins.size() > 0
+        && d.participants.hasAll(d.admins);
+    }
+
+    function leavingGroup() {
+      let d = request.resource.data;
+      return isGroup(resource.data)
+        && changed().hasOnly(['participants', 'admins', 'updatedAt'])
+        && d.participants.toSet() == resource.data.participants.toSet().difference([me()].toSet())
+        && d.admins.toSet() == resource.data.admins.toSet().difference([me()].toSet())
+        && (d.admins.size() > 0 || d.participants.size() == 0);
+    }
+
+    match /chats/{chatId} {
+      allow get: if signedIn() && (resource == null || me() in resource.data.participants);
+      allow list: if signedIn() && me() in resource.data.participants;
+      allow create: if signedIn() && validNewChat(chatId);
+      allow update: if signedIn() && me() in resource.data.participants
+        && (changed().hasOnly(['lastMessage', 'lastSenderId', 'updatedAt'])
+            || adminEdit()
+            || leavingGroup());
+      allow delete: if signedIn() && me() in resource.data.participants
+        && isGroup(resource.data) && adminOf(resource.data);
+
+      // ── Messages ──
+
+      // NEW: the extra fields the app sends for special message kinds.
+      // Polls, shared lists and mystery drops are checked here on creation.
+      function validMessageExtras(d) {
+        let kind = d.get('messageKind', '');
+        return isText(d.get('from', ''), 10)
+          && isText(d.get('time', ''), 20)
+          && kind in ['', 'text', 'mystery', 'pulse', 'poll', 'todo']
+          && d.get('pulsePattern', []) is list
+          && d.get('pulsePattern', []).size() <= 60
+          && d.get('openedBy', []) is list
+          && d.get('openedBy', []).size() == 0
+          && d.get('reactions', {}) is map
+          && d.get('reactions', {}).size() == 0
+          && ((kind != 'poll' && !d.keys().hasAny(['pollQuestion', 'pollOptions', 'votes']))
+              || (kind == 'poll'
+                  && isText(d.get('pollQuestion', ''), 120) && d.pollQuestion.size() > 0
+                  && d.get('pollOptions', []) is list
+                  && d.pollOptions.size() >= 2 && d.pollOptions.size() <= 6
+                  && d.get('votes', {}) is map && d.votes.size() == 0))
+          && ((kind != 'todo' && !d.keys().hasAny(['todoTitle', 'items']))
+              || (kind == 'todo'
+                  && isText(d.get('todoTitle', ''), 60) && d.todoTitle.size() > 0
+                  && d.get('items', {}) is map && d.items.size() <= 20));
+      }
+
+      // NEW: any chat member can add or remove their own reaction.
+      function reactionChange() {
+        let d = request.resource.data;
+        return changed().hasOnly(['reactions'])
+          && d.reactions is map
+          && d.reactions.diff(resource.data.get('reactions', {})).affectedKeys().hasOnly([me()])
+          && isText(d.reactions.get(me(), ''), 16);
+      }
+
+      // NEW: any chat member can cast or change their own vote on a poll.
+      function pollVote() {
+        let d = request.resource.data;
+        return resource.data.get('messageKind', '') == 'poll'
+          && changed().hasOnly(['votes'])
+          && d.votes is map
+          && d.votes.diff(resource.data.get('votes', {})).affectedKeys().hasOnly([me()])
+          && (d.votes.get(me(), 0) is int)
+          && d.votes.get(me(), 0) >= 0
+          && d.votes.get(me(), 0) < 6;
+      }
+
+      // NEW: any chat member can add, check off or remove items on a shared list.
+      function listEdit() {
+        let d = request.resource.data;
+        return resource.data.get('messageKind', '') == 'todo'
+          && changed().hasOnly(['items'])
+          && d.items is map
+          && d.items.size() <= 40;
+      }
+
+      // NEW: the recipient can open a mystery drop (adds only their own id).
+      function mysteryOpen() {
+        let d = request.resource.data;
+        let before = resource.data.get('openedBy', []);
+        return resource.data.get('messageKind', '') == 'mystery'
+          && changed().hasOnly(['openedBy'])
+          && d.openedBy is list
+          && d.openedBy.hasAll(before)
+          && d.openedBy.size() <= before.size() + 1
+          && me() in d.openedBy;
+      }
+
+      match /messages/{messageId} {
+        allow read: if inChat(chatId);
+
+        allow create: if inChat(chatId)
+          && request.resource.data.keys().hasOnly(
+               ['senderId', 'senderName', 'text', 'image', 'mediaUrl', 'mediaType', 'duration', 'pulse', 'reply', 'createdAt',
+                'from', 'time', 'messageKind', 'pulsePattern', 'openedBy', 'reactions',
+                'pollQuestion', 'pollOptions', 'votes', 'todoTitle', 'items'])
+          && request.resource.data.senderId == me()
+          && isText(request.resource.data.get('senderName', ''), 100)
+          && isText(request.resource.data.get('text', ''), 2000)
+          && isText(request.resource.data.get('reply', ''), 2000)
+          && isText(request.resource.data.get('image', ''), 700000)
+          && validMessageMedia(request.resource.data)
+          && validPulse(request.resource.data)
+          && validMessageExtras(request.resource.data)
+          && request.resource.data.createdAt == request.time;
+
+        allow update: if inChat(chatId)
+          && ((resource.data.senderId == me()
+                && changed().hasOnly(['text', 'editedAt'])
+                && isText(request.resource.data.text, 2000))
+              || reactionChange()
+              || pollVote()
+              || listEdit()
+              || mysteryOpen());
+
+        allow delete: if inChat(chatId)
+          && (resource.data.senderId == me() || isGroupAdmin(chatId));
+      }
+
+      // ── Whispers: only the sender and one recipient can read ──
+      match /whispers/{whisperId} {
+        allow read: if signedIn() && me() in resource.data.participants;
+        allow create: if inChat(chatId)
+          && isGroup(chat(chatId))
+          && request.resource.data.keys().hasOnly(
+               ['senderId', 'participants', 'text', 'createdAt'])
+          && request.resource.data.senderId == me()
+          && request.resource.data.participants.size() == 2
+          && me() in request.resource.data.participants
+          && chat(chatId).participants.hasAll(request.resource.data.participants)
+          && isText(request.resource.data.text, 2000)
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn() && resource.data.senderId == me();
+      }
+
+      // ── Typing indicator and read receipts ──
+      match /typing/{uid} {
+        allow read: if inChat(chatId);
+        allow write: if inChat(chatId) && isMe(uid);
+      }
+
+      match /reads/{uid} {
+        allow read: if inChat(chatId);
+        allow write: if inChat(chatId) && isMe(uid);
+      }
+
+      // NEW: one small document per person per chat. The app keeps the typing
+      // flag and the "last read" time here (used for the typing dots and ✓✓).
+      match /meta/{uid} {
+        allow read: if inChat(chatId);
+        allow create, update: if inChat(chatId) && isMe(uid)
+          && request.resource.data.keys().hasOnly(['typing', 'at', 'readAt'])
+          && (!('typing' in request.resource.data) || request.resource.data.typing is bool)
+          && (!('at' in request.resource.data) || request.resource.data.at is timestamp)
+          && (!('readAt' in request.resource.data) || request.resource.data.readAt is timestamp);
+        allow delete: if inChat(chatId) && isMe(uid);
+      }
+    }
+
+    // ───────────── Moments (24 hours) ─────────────
+
+    // A single Moment can be opened while it is still live and the viewer is the
+    // author, a friend, or the author has a public profile / a public Moment.
+    function canViewMoment(data) {
+      return signedIn()
+        && (data.authorId == me()
+            || (data.expiresAt > request.time
+                && (data.get('isPublic', false) == true
+                    || isFriend(data.authorId)
+                    || get(/databases/$(database)/documents/users/$(data.authorId)).data.get('isPublic', false) == true)));
+    }
+
+    // NEW: rule used for LIST queries (the app loads "my Moments", "each friend's
+    // Moments" and "public Moments" as queries). A query cannot be checked against
+    // request.time, so the 24h expiry is hidden by the app for lists, and is still
+    // enforced by canViewMoment for opening a single Moment and for its likes/comments.
+    function canListMoment(data) {
+      return signedIn()
+        && (data.authorId == me()
+            || data.get('isPublic', false) == true
+            || isFriend(data.authorId));
+    }
+
+    match /moments/{momentId} {
+      allow get: if canViewMoment(resource.data);
+      allow list: if canListMoment(resource.data);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(
+             ['authorId', 'text', 'image', 'mediaUrl', 'mediaType', 'createdAt', 'expiresAt', 'isRelay', 'prompt', 'isPublic',
+              'authorName', 'authorPhoto'])
+        && request.resource.data.authorId == me()
+        && (!('isPublic' in request.resource.data) || request.resource.data.isPublic is bool)
+        && isText(request.resource.data.get('authorName', ''), 40)
+        && isText(request.resource.data.get('authorPhoto', ''), 2000)
+        && isText(request.resource.data.get('text', ''), 500)
+        && (request.resource.data.get('isRelay', false) == false
+            || (request.resource.data.isRelay == true
+                && isText(request.resource.data.get('prompt', ''), 160)
+                && request.resource.data.prompt.size() > 0))
+        && isText(request.resource.data.get('image', ''), 700000)
+        && validMedia(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt > request.time
+        && request.resource.data.expiresAt <= request.time + duration.value(25, 'h');
+      allow update: if signedIn()
+        && resource.data.authorId == me()
+        && request.resource.data.keys().hasOnly(
+             ['authorId', 'text', 'image', 'mediaUrl', 'mediaType', 'createdAt', 'expiresAt', 'isRelay', 'prompt', 'isPublic',
+              'authorName', 'authorPhoto'])
+        && request.resource.data.authorId == resource.data.authorId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (!('isPublic' in request.resource.data) || request.resource.data.isPublic is bool)
+        && isText(request.resource.data.get('authorName', ''), 40)
+        && isText(request.resource.data.get('authorPhoto', ''), 2000)
+        && isText(request.resource.data.get('text', ''), 500)
+        && (request.resource.data.get('isRelay', false) == false
+            || (request.resource.data.isRelay == true
+                && isText(request.resource.data.get('prompt', ''), 160)
+                && request.resource.data.prompt.size() > 0))
+        && isText(request.resource.data.get('image', ''), 700000)
+        && validMedia(request.resource.data);
+      allow delete: if signedIn() && resource.data.authorId == me();
+
+      match /likes/{uid} {
+        function parentMoment() {
+          return get(/databases/$(database)/documents/moments/$(momentId)).data;
+        }
+        allow read: if canViewMoment(parentMoment()) && parentMoment().expiresAt > request.time;
+        allow create: if isMe(uid)
+          && canViewMoment(parentMoment()) && parentMoment().expiresAt > request.time
+          && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+          && request.resource.data.uid == me()
+          && request.resource.data.createdAt == request.time;
+        allow delete: if isMe(uid) && resource.data.uid == me();
+      }
+
+      match /comments/{commentId} {
+        function parentMoment() {
+          return get(/databases/$(database)/documents/moments/$(momentId)).data;
+        }
+        allow read: if canViewMoment(parentMoment()) && parentMoment().expiresAt > request.time;
+        allow create: if canViewMoment(parentMoment()) && parentMoment().expiresAt > request.time
+          && request.resource.data.keys().hasOnly(['authorId', 'name', 'text', 'createdAt'])
+          && request.resource.data.keys().hasAll(['authorId', 'name', 'text', 'createdAt'])
+          && request.resource.data.authorId == me()
+          && isText(request.resource.data.name, 40) && request.resource.data.name.size() > 0
+          && isText(request.resource.data.text, 500) && request.resource.data.text.size() > 0
+          && request.resource.data.createdAt == request.time;
+        allow delete: if signedIn() && (resource.data.authorId == me() || parentMoment().authorId == me());
+      }
+
+      // Relay contributions appear live to everyone who can view the parent Moment.
+      // Each person can add one contribution per relay (it cannot be changed afterwards).
+      match /relayEntries/{uid} {
+        function parentMoment() {
+          return get(/databases/$(database)/documents/moments/$(momentId)).data;
+        }
+        allow read: if canViewMoment(parentMoment()) && parentMoment().expiresAt > request.time;
+        allow create: if isMe(uid)
+          && parentMoment().get('isRelay', false) == true
+          && canViewMoment(parentMoment()) && parentMoment().expiresAt > request.time
+          && request.resource.data.keys().hasOnly(['authorId', 'name', 'text', 'mediaUrl', 'mediaType', 'createdAt'])
+          && request.resource.data.authorId == me()
+          && isText(request.resource.data.name, 40) && request.resource.data.name.size() > 0
+          && isText(request.resource.data.text, 300)
+          && isText(request.resource.data.get('mediaUrl', ''), 700000)
+          && request.resource.data.get('mediaType', '') in ['', 'image', 'video']
+          && (request.resource.data.text.size() > 0 || request.resource.data.get('mediaUrl', '') != '')
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // ───────────── Time capsules ─────────────
+
+    match /capsules/{capsuleId} {
+      allow read: if signedIn() && me() in resource.data.members;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['title', 'description', 'creatorId', 'creatorName', 'members', 'unlockAt', 'createdAt'])
+        && request.resource.data.keys().hasAll(['title', 'description', 'creatorId', 'creatorName', 'members', 'unlockAt', 'createdAt'])
+        && request.resource.data.creatorId == me()
+        && isText(request.resource.data.creatorName, 40)
+        && isText(request.resource.data.title, 60) && request.resource.data.title.size() > 0
+        && isText(request.resource.data.description, 200)
+        && request.resource.data.members is list
+        && request.resource.data.members.size() >= 1 && request.resource.data.members.size() <= 20
+        && request.resource.data.members.size() == request.resource.data.members.toSet().size()
+        && me() in request.resource.data.members
+        && request.resource.data.unlockAt is timestamp && request.resource.data.unlockAt > request.time
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+
+      match /entries/{entryId} {
+        function capsule() {
+          return get(/databases/$(database)/documents/capsules/$(capsuleId)).data;
+        }
+        allow read: if signedIn() && me() in capsule().members && request.time >= capsule().unlockAt;
+        allow create: if signedIn() && me() in capsule().members && request.time < capsule().unlockAt
+          && request.resource.data.keys().hasOnly(['authorId', 'name', 'text', 'mediaUrl', 'mediaType', 'createdAt'])
+          && request.resource.data.keys().hasAll(['authorId', 'name', 'text', 'mediaUrl', 'mediaType', 'createdAt'])
+          && request.resource.data.authorId == me()
+          && isText(request.resource.data.name, 40) && request.resource.data.name.size() > 0
+          && isText(request.resource.data.text, 1000)
+          && isText(request.resource.data.mediaUrl, 2048)
+          && request.resource.data.mediaType in ['', 'image', 'audio']
+          && (request.resource.data.text.size() > 0 || request.resource.data.mediaUrl.size() > 0)
+          && request.resource.data.createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // ───────────── Calls (matches calls.js) ─────────────
+
+    function callData(callId) {
+      return get(/databases/$(database)/documents/calls/$(callId)).data;
+    }
+
+    match /calls/{callId} {
+      allow read: if signedIn() && me() in resource.data.members;
+
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['callerId', 'callerName', 'members',
+             'names', 'chatId', 'type', 'status', 'createdAt'])
+        && request.resource.data.callerId == me()
+        && me() in request.resource.data.members
+        && inChat(request.resource.data.chatId)
+        && chat(request.resource.data.chatId).participants.hasAll(
+             request.resource.data.members)
+        && request.resource.data.type in ['audio', 'video']
+        && request.resource.data.status == 'ringing'
+        && request.resource.data.createdAt == request.time;
+
+      // Members may answer or end a call; an ended call stays ended
+      allow update: if signedIn() && me() in resource.data.members
+        && resource.data.status != 'ended'
+        && changed().hasOnly(['status', 'endedAt'])
+        && request.resource.data.status in ['active', 'ended'];
+
+      allow delete: if signedIn() && resource.data.callerId == me();
+
+      match /signals/{signalId} {
+        allow read: if signedIn() && resource.data.to == me();
+        allow create: if signedIn()
+          && request.resource.data.keys().hasOnly(
+               ['from', 'to', 'kind', 'payload', 'createdAt'])
+          && request.resource.data.from == me()
+          && me() in callData(callId).members
+          && request.resource.data.to in callData(callId).members
+          && request.resource.data.kind in
+               ['offer', 'answer', 'candidate', 'reject', 'leave']
+          && request.resource.data.payload is map;
+        allow delete: if signedIn()
+          && (resource.data.from == me() || resource.data.to == me());
+      }
+    }
+
+    // Anything not listed above is denied by default
+  }
+}

@@ -1089,6 +1089,12 @@ async function handleAction(action, button) {
       const chat = getChat();
       if (!chat?.cloud || !confirm('Leave this group?')) return;
       try {
+        // The rules need at least one admin to remain, so hand over admin first if you are the only one.
+        const others = (chat.members || []).filter(uid => uid !== ME());
+        const soleAdmin = (chat.admins || []).length === 1 && chat.admins[0] === ME();
+        if (soleAdmin && others.length) await db.collection('chats').doc(chat.firestoreId).update({
+          admins: [others[0]], updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+        });
         await db.collection('chats').doc(chat.firestoreId).update({
           participants: firebase.firestore.FieldValue.arrayRemove(ME()),
           admins: firebase.firestore.FieldValue.arrayRemove(ME()),

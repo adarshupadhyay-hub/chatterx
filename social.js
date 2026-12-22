@@ -216,7 +216,7 @@ async function sendMomentComment(id, node) {
     await hydrateMoment(m, true);
   } catch (error) {
     console.error(error);
-    toast('Could not add your reply.');
+    toast(m?.isRelay && error.code === 'permission-denied' ? 'You already added to this relay.' : 'Could not add your reply.');
   }
 }
 async function syncMomentPrivacy(isPublic) {
