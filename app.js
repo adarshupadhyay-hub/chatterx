@@ -377,14 +377,16 @@ function messageMarkup(message, { mine, grouped, chat, prevName }) {
   if (kind === 'mystery') {
     const opened = mine || message.openedBy?.includes(ME());
     body = opened ? esc(message.text || 'A little surprise') : `<button type="button" class="mystery-open" data-action="open-mystery" data-id="${esc(message.id)}">${icon('gift')} Tap to open</button>`;
-  } else body = esc(message.text || '').replace(/\n/g, '<br>');
+  } else if (kind === 'poll' && typeof pollMarkup === 'function') body = pollMarkup(message);
+  else if (kind === 'todo' && typeof todoMarkup === 'function') body = todoMarkup(message);
+  else body = esc(message.text || '').replace(/\n/g, '<br>');
   const media = renderMedia(message.mediaUrl || message.image, message.mediaType || (message.image ? 'image' : ''));
   const time = message.createdAt ? safeDate(message.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const showName = chat.group && !mine && !grouped;
   const pulse = kind === 'pulse' ? `<button type="button" class="pulse-pattern" data-action="play-pulse" data-pattern="${esc((message.pulsePattern || []).join(','))}" aria-label="Play pulse">${(message.pulsePattern || []).map(n => `<i style="height:${Math.max(6, Number(n) * 4)}px"></i>`).join('')}</button>` : '';
   const hasText = kind === 'pulse' ? false : !!body;
   const avatarCell = chat.group && !mine ? `<span class="msg-avatar">${grouped ? '' : avatar(message.senderName || nameOf(message.senderId), photoOf(message.senderId), 'xs')}</span>` : '';
-  return `<div class="message-row ${mine ? 'mine' : 'theirs'} ${grouped ? 'grouped' : ''}" data-message-id="${esc(message.id)}">${avatarCell}<div class="message-col">${showName ? `<small class="sender-name">${esc(message.senderName || nameOf(message.senderId))}</small>` : ''}<div class="message-bubble ${media && !hasText ? 'media-only' : ''}">${message.reply ? `<span class="message-reply">${icon('reply')}${esc(message.reply)}</span>` : ''}${hasText ? `<span class="message-text">${body}</span>` : ''}${media}${pulse}<span class="message-meta">${esc(time)}${message.editedAt ? ' · edited' : ''}</span></div><div class="message-actions"><button type="button" data-action="reply-message" data-id="${esc(message.id)}" title="Reply">${icon('reply')}</button><button type="button" data-action="copy-message" data-id="${esc(message.id)}" title="Copy">${icon('copy')}</button><button type="button" data-action="save-message" data-id="${esc(message.id)}" title="Save">${icon('star')}</button>${mine && !media ? `<button type="button" data-action="edit-message" data-id="${esc(message.id)}" title="Edit">${icon('edit')}</button>` : ''}</div></div></div>`;
+  return `<div class="message-row ${mine ? 'mine' : 'theirs'} ${grouped ? 'grouped' : ''}" data-message-id="${esc(message.id)}">${avatarCell}<div class="message-col">${showName ? `<small class="sender-name">${esc(message.senderName || nameOf(message.senderId))}</small>` : ''}<div class="message-bubble ${media && !hasText ? 'media-only' : ''}">${message.reply ? `<span class="message-reply">${icon('reply')}${esc(message.reply)}</span>` : ''}${hasText ? `<span class="message-text">${body}</span>` : ''}${media}${pulse}<span class="message-meta">${esc(time)}${message.editedAt ? ' · edited' : ''}${mine && typeof tickMarkup === 'function' ? tickMarkup(message, chat) : ''}</span></div>${typeof reactionsMarkup === 'function' ? reactionsMarkup(message) : ''}<div class="message-actions"><button type="button" data-action="react-pick" data-id="${esc(message.id)}" title="React">${icon('smile')}</button><button type="button" data-action="reply-message" data-id="${esc(message.id)}" title="Reply">${icon('reply')}</button><button type="button" data-action="copy-message" data-id="${esc(message.id)}" title="Copy">${icon('copy')}</button><button type="button" data-action="save-message" data-id="${esc(message.id)}" title="Save">${icon('star')}</button>${mine && !media && kind !== 'poll' && kind !== 'todo' ? `<button type="button" data-action="edit-message" data-id="${esc(message.id)}" title="Edit">${icon('edit')}</button>` : ''}</div></div></div>`;
 }
 
 function drawChatHeader(chat) {
@@ -395,15 +397,18 @@ function drawChatHeader(chat) {
   else if (chat.online) subtitle = 'Online';
   else if (chat.lastSeen) subtitle = `Last seen ${timeAgo(chat.lastSeen)}`;
   else subtitle = 'Direct message';
+  if (chat.typingText) subtitle = chat.typingText;
   const node = $('#chatSubtitle');
   node.textContent = subtitle;
-  node.classList.toggle('is-online', !!chat.online && !chat.group);
+  node.classList.toggle('is-online', (!!chat.online && !chat.group) || !!chat.typingText);
 }
 
 function drawMessages(stick = true) {
   const chat = getChat();
   if (!chat) return;
   drawChatHeader(chat);
+  if (typeof applyChatLook === 'function') applyChatLook(chat);
+  const restoreInput = typeof keepTodoInput === 'function' ? keepTodoInput() : null;
   const area = $('#messagesArea');
   const nearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 160;
   let html = '', lastDay = '', prev = null;
@@ -416,8 +421,10 @@ function drawMessages(stick = true) {
     html += messageMarkup(message, { mine, grouped, chat });
     prev = message;
   });
+  if (html && typeof typingMarkup === 'function') html += typingMarkup(chat);
   $('#messageStream').innerHTML = html || '<div class="message-empty"><span>👋</span><p>This is the beginning of something good.<br>Say hello!</p></div>';
   if (stick || nearBottom) area.scrollTop = area.scrollHeight;
+  restoreInput?.();
 }
 
 function showChat(id) {
@@ -438,12 +445,14 @@ function showChat(id) {
     if (!chat.group && chat.otherId) watchPresence(chat);
   }
   if (typeof chatTimeStart === 'function') chatTimeStart(chat);
+  if (typeof metaStart === 'function') metaStart(chat);
   if (window.matchMedia('(pointer:fine)').matches) $('#messageInput').focus();
 }
 function hideChat() {
   chatStop?.(); chatStop = null;
   presenceStop?.(); presenceStop = null;
   if (typeof chatTimeStop === 'function') chatTimeStop();
+  if (typeof metaStop === 'function') metaStop();
   selectedId = null;
   $('#conversationPanel').classList.remove('chat-open');
   $('#appShell').classList.remove('chat-active');
@@ -470,13 +479,16 @@ function listenToMessages(chat) {
   chatStop = db.collection('chats').doc(chat.firestoreId).collection('messages').orderBy('createdAt').limitToLast(200).onSnapshot(snapshot => {
     const target = getChat(id);
     if (!target) return;
+    const before = (target.messages || []).length;
     target.messages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     if (selectedId === id) {
       const last = target.messages[target.messages.length - 1];
       if (last && last.senderId !== ME() && !snapshot.metadata.fromCache && document.hidden === false && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id) && target._loaded) chime();
+      const firstLoad = !target._loaded;
       target._loaded = true;
       markRead(target);
-      drawMessages();
+      if (last && last.senderId !== ME() && typeof metaMarkRead === 'function') metaMarkRead();
+      drawMessages(firstLoad || target.messages.length > before);
     }
     drawChats();
   }, error => {
@@ -992,13 +1004,13 @@ function detailsDialog() {
   const pinned = state.pinned.includes(chat.id);
   if (chat.group) {
     const members = (chat.members || []).map(uid => `<div class="person-row static">${avatar(nameOf(uid, chat.memberNames?.[uid] || 'Member'), photoOf(uid))}<span><strong>${esc(nameOf(uid, chat.memberNames?.[uid] || 'Member'))}${uid === ME() ? ' (you)' : ''}</strong></span></div>`).join('');
-    showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2><p class="dialog-copy">${chat.members.length} members</p></div><div class="dialog-list">${members}</div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary danger" data-action="leave-group">Leave group</button></div>`);
+    showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2><p class="dialog-copy">${chat.members.length} members</p></div><div class="dialog-list">${members}</div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="chat-look">${icon('sparkles')} Chat theme</button><button class="button-secondary danger" data-action="leave-group">Leave group</button></div>`);
     return;
   }
   const person = { ...(profiles.get(chat.otherId) || {}), ...(state.people.find(p => p.id === chat.otherId) || {}) };
   const stats = state.orbit[chat.otherId] || {};
   const since = person.friendSince ? new Date(person.friendSince).toLocaleDateString([], { dateStyle: 'medium' }) : '';
-  showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2>${person.bio ? `<p class="dialog-copy">${esc(person.bio)}</p>` : ''}</div><div class="detail-stats"><div><small>Friends since</small><strong>${esc(since || '—')}</strong></div><div><small>Time chatting</small><strong>${esc(fmtDuration(stats.seconds || 0))}</strong></div><div><small>Messages you sent</small><strong>${(stats.sent || 0).toLocaleString()}</strong></div></div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="see-orbit" data-uid="${esc(chat.otherId)}">${icon('planet', 'ic-planet')} See in Orbit</button></div>`);
+  showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2>${person.bio ? `<p class="dialog-copy">${esc(person.bio)}</p>` : ''}</div><div class="detail-stats"><div><small>Friends since</small><strong>${esc(since || '—')}</strong></div><div><small>Time chatting</small><strong>${esc(fmtDuration(stats.seconds || 0))}</strong></div><div><small>Messages you sent</small><strong>${(stats.sent || 0).toLocaleString()}</strong></div></div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="chat-look">${icon('sparkles')} Chat theme</button><button class="button-secondary" data-action="see-orbit" data-uid="${esc(chat.otherId)}">${icon('planet', 'ic-planet')} See in Orbit</button></div>`);
 }
 
 async function sendCloudSpecial(chat, text, kind) {

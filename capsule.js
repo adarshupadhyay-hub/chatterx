@@ -86,6 +86,7 @@
         members: [currentUser.uid, ...friends], unlockAt: firebase.firestore.Timestamp.fromDate(date),
         createdAt: firebase.firestore.FieldValue.serverTimestamp()
       });
+      if (typeof bumpStat === 'function') bumpStat('capsules');
       closeDialog();
       toast('Your capsule is sealed and waiting ✨');
     } catch (error) {

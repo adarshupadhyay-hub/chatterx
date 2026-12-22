@@ -178,6 +178,7 @@ async function publishMoment() {
       toast('Posted! Publish the updated Firestore rules to enable public Moments.');
     }
     momentUpload = null;
+    if (typeof bumpStat === 'function') bumpStat('moments');
     closeDialog();
     toast(relayInput ? 'Your Moment Relay is live ✨' : 'Your Moment is live ✨');
     momentsLoadedAt = 0; momentsBusy = false;
@@ -380,8 +381,9 @@ function drawOrbit() {
   if (!stage || !state) return;
   const friends = orbitFriends();
   $('#orbitFriendCount').textContent = `${friends.length} ${friends.length === 1 ? 'friend' : 'friends'}`;
+  if (typeof drawAchievements === 'function') drawAchievements(friends);
   const max = Math.max(1, ...friends.map(f => f.seconds));
-  $('#orbitFriends').innerHTML = friends.map((f, i) => `<button class="orbit-row" data-orbit-uid="${esc(f.id)}"><span class="rank">${i + 1}</span>${avatar(f.name, f.photoURL)}<span class="orbit-row-copy"><strong>${esc(f.name)}</strong><small>${esc(fmtDuration(f.seconds))} chatting · ${f.sent.toLocaleString()} sent</small></span><span class="orbit-bar"><i style="width:${Math.max(3, f.seconds / max * 100)}%"></i></span></button>`).join('') || `<div class="empty-note"><span class="empty-ic">${icon('planet', 'ic-planet')}</span><strong>No planets yet</strong><p>Add friends in Discover. The ones you chat with most will orbit closest to you.</p><button class="button-primary" data-action="go-discover">Find people</button></div>`;
+  $('#orbitFriends').innerHTML = friends.map((f, i) => `<button class="orbit-row" data-orbit-uid="${esc(f.id)}"><span class="rank">${i + 1}</span>${avatar(f.name, f.photoURL)}<span class="orbit-row-copy"><strong>${esc(f.name)}</strong><small>${esc(fmtDuration(f.seconds))} chatting · ${f.sent.toLocaleString()} sent</small>${typeof friendBadgeChips === 'function' ? friendBadgeChips(f, i) : ''}</span><span class="orbit-bar"><i style="width:${Math.max(3, f.seconds / max * 100)}%"></i></span></button>`).join('') || `<div class="empty-note"><span class="empty-ic">${icon('planet', 'ic-planet')}</span><strong>No planets yet</strong><p>Add friends in Discover. The ones you chat with most will orbit closest to you.</p><button class="button-primary" data-action="go-discover">Find people</button></div>`;
   const shown = friends.slice(0, 12);
   const sig = shown.map(f => f.id + f.photoURL + f.name).join('|') + '|' + (state.photoURL || '') + state.name;
   if (sig === orbitSig || orbitFocusUid) return;
@@ -439,7 +441,7 @@ function orbitFocus(uid) {
   const cx = sr.width / 2, cy = top + D / 2;
   const since = f.since ? new Date(f.since) : null;
   const days = since ? Math.max(0, Math.floor((Date.now() - f.since) / 86400000)) : 0;
-  layer.innerHTML = `<div class="focus-dim"></div><div class="focus-planet" style="width:${D}px;height:${D}px;left:${cx}px;top:${cy}px">${avatar(f.name, f.photoURL, 'fill')}</div><div class="focus-card" style="width:${D}px;height:${D}px;left:${cx}px;top:${cy}px"><div class="focus-inner"><span class="focus-rank">#${index + 1} closest orbit</span><h3>${esc(f.name)}</h3><dl><div><dt>Friends since</dt><dd>${since ? esc(since.toLocaleDateString([], { dateStyle: 'medium' })) : 'Just now'}${since ? `<small> · ${days === 0 ? 'today' : days + (days === 1 ? ' day' : ' days')}</small>` : ''}</dd></div><div><dt>Time chatting</dt><dd>${esc(fmtDuration(f.seconds))}</dd></div><div><dt>Messages you sent</dt><dd>${f.sent.toLocaleString()}</dd></div></dl></div></div><div class="focus-actions" style="top:${top + D + 14}px"><button class="button-primary" data-action="orbit-chat" data-uid="${esc(uid)}">${icon('send')}Message</button><button class="button-secondary" data-action="orbit-close">Back to orbit</button></div>`;
+  layer.innerHTML = `<div class="focus-dim"></div><div class="focus-planet" style="width:${D}px;height:${D}px;left:${cx}px;top:${cy}px">${avatar(f.name, f.photoURL, 'fill')}</div><div class="focus-card" style="width:${D}px;height:${D}px;left:${cx}px;top:${cy}px"><div class="focus-inner"><span class="focus-rank">#${index + 1} closest orbit</span><h3>${esc(f.name)}</h3><dl><div><dt>Friends since</dt><dd>${since ? esc(since.toLocaleDateString([], { dateStyle: 'medium' })) : 'Just now'}${since ? `<small> · ${days === 0 ? 'today' : days + (days === 1 ? ' day' : ' days')}</small>` : ''}</dd></div><div><dt>Time chatting</dt><dd>${esc(fmtDuration(f.seconds))}</dd></div><div><dt>Messages you sent</dt><dd>${f.sent.toLocaleString()}</dd></div></dl>${typeof friendBadgeChips === 'function' ? friendBadgeChips(f, index) : ''}</div></div><div class="focus-actions" style="top:${top + D + 14}px"><button class="button-primary" data-action="orbit-chat" data-uid="${esc(uid)}">${icon('send')}Message</button><button class="button-secondary" data-action="orbit-close">Back to orbit</button></div>`;
   layer.classList.remove('hidden');
   stage.classList.add('is-focused');
   layer.getBoundingClientRect(); // flush styles

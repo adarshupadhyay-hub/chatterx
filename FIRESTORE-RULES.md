@@ -1,15 +1,33 @@
-# Firestore rules to add (copy into your existing rules, inside `match /databases/{database}/documents { ... }`)
+# Firestore rules to add
 
-I could not see your current rules, so these are the pieces the new features need. Merge them with what you
-already have (keep your existing `users`, `chats`, `friendRequests`, `capsules`, `presence` rules).
+Copy these into your existing rules, inside `match /databases/{database}/documents { ... }`.
+I could not see your current rules, so merge these with what you already have
+(keep your existing `users`, `chats`, `friendRequests`, `capsules`, `presence` rules).
+Multiple `allow` rules for the same action are OR-ed together, so adding these blocks will not break existing ones.
 
 ```
-// Orbit: each person's private screen-time / message stats about their friends
+// ---- Orbit: private per-user stats about friends ----
 match /users/{uid}/orbit/{friendId} {
   allow read, write: if request.auth != null && request.auth.uid == uid;
 }
 
-// Moments (public moments are readable by everyone signed in; others by the author and their friends)
+// ---- Typing indicator + read ticks (NEW) ----
+match /chats/{chatId}/meta/{uid} {
+  allow read: if request.auth != null
+    && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+  allow write: if request.auth != null && request.auth.uid == uid
+    && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants;
+}
+
+// ---- Reactions, poll votes, shared-list edits (NEW) ----
+// Any chat member may change ONLY these three fields on a message.
+match /chats/{chatId}/messages/{messageId} {
+  allow update: if request.auth != null
+    && request.auth.uid in get(/databases/$(database)/documents/chats/$(chatId)).data.participants
+    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reactions', 'votes', 'items']);
+}
+
+// ---- Moments ----
 match /moments/{id} {
   allow read: if request.auth != null && (
     resource.data.authorId == request.auth.uid ||
@@ -18,7 +36,6 @@ match /moments/{id} {
   );
   allow create: if request.auth != null && request.resource.data.authorId == request.auth.uid;
   allow update, delete: if request.auth != null && resource.data.authorId == request.auth.uid;
-
   match /likes/{uid} {
     allow read: if request.auth != null;
     allow create, delete: if request.auth != null && request.auth.uid == uid;
@@ -34,9 +51,10 @@ match /moments/{id} {
 }
 ```
 
-Also check your `users/{uid}` rule lets the owner update the field **`photoURL`** (profile photo), and lets
-signed-in users read profiles where `isPublic == true`.
+Also check:
+- `users/{uid}` lets the owner update **`photoURL`** and lets signed-in users read profiles with `isPublic == true`.
+- If your existing message **create** rule lists allowed fields, add `messageKind`, `pollQuestion`, `pollOptions`, `votes`,
+  `todoTitle`, `items`, `reactions`.
 
 ## One-time index for Discover
-The first time Discover loads public Moments, the browser console may show "The query requires an index" with a
-link. Open that link and press **Create index** (takes ~1 minute). Until then the app falls back to a simpler query.
+If the browser console shows "The query requires an index" with a link, open it and press **Create index**.
