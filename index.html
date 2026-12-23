@@ -133,9 +133,11 @@
                 <button type="button" role="menuitem" data-action="mystery-compose"><span class="cm-ic"><svg class="ic"><use href="#i-gift"/></svg></span><span><strong>Mystery drop</strong><small>A hidden surprise</small></span></button>
               </div>
               <div class="emoji-panel hidden" id="emojiPanel"></div>
+              <div class="suggest-row hidden" id="suggestRow" aria-live="polite"></div>
               <form id="messageForm" class="message-composer">
                 <button type="button" class="composer-tool" aria-label="More options" aria-expanded="false" data-action="composer-menu"><svg class="ic"><use href="#i-plus"/></svg></button>
                 <textarea id="messageInput" rows="1" placeholder="Write a message…" autocomplete="off" maxlength="2000" enterkeyhint="send"></textarea>
+                <button type="button" class="composer-tool" title="Suggest replies" aria-label="Suggest replies" data-action="suggest-replies"><svg class="ic"><use href="#i-sparkles"/></svg></button>
                 <button type="button" class="composer-tool" aria-label="Emoji" data-action="emoji-panel"><svg class="ic"><use href="#i-smile"/></svg></button>
                 <button class="send-button" type="submit" aria-label="Send message"><svg class="ic"><use href="#i-send"/></svg></button>
               </form>
@@ -324,5 +326,6 @@
   <script src="social.js" defer></script>
   <script src="features.js" defer></script>
   <script src="capsule.js" defer></script>
+  <script src="suggest.js" defer></script>
 </body>
 </html>

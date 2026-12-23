@@ -1,0 +1,59 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const handler = require('../api/suggest.js');
+
+function res() {
+  return { code: 200, headers: {}, body: undefined,
+    setHeader(k, v) { this.headers[k] = v; }, status(c) { this.code = c; return this; },
+    json(b) { this.body = b; return this; }, end() { return this; } };
+}
+let sent;
+function fake({ auth = 200, groq = 200, content = 'Sure!\nSounds good\nMaybe later' } = {}) {
+  sent = null;
+  global.fetch = async (url, options) => {
+    if (url.includes('identitytoolkit')) return { ok: auth === 200, status: auth, json: async () => ({ users: [{ localId: 'u1' }] }) };
+    sent = JSON.parse(options.body);
+    return { ok: groq === 200, status: groq, json: async () => ({ choices: [{ message: { content } }] }) };
+  };
+}
+const msg = [{ mine: false, text: 'Lunch today?' }];
+async function call({ method = 'POST', token = 't', body = { messages: msg } } = {}) {
+  const r = res();
+  await handler({ method, headers: token ? { authorization: 'Bearer ' + token } : {}, body }, r);
+  return r;
+}
+test.beforeEach(() => { process.env.GROQ_API_KEY = 'k'; fake(); });
+
+test('preflight and method', async () => {
+  assert.equal((await call({ method: 'OPTIONS' })).code, 204);
+  assert.equal((await call({ method: 'GET' })).code, 405);
+});
+test('requires a valid sign-in', async () => {
+  assert.equal((await call({ token: '' })).code, 401);
+  fake({ auth: 400 });
+  assert.equal((await call()).code, 401);
+  assert.equal(sent, null);
+});
+test('rejects empty or junk messages', async () => {
+  assert.equal((await call({ body: { messages: [] } })).code, 400);
+  assert.equal((await call({ body: { messages: [null, { text: 5 }, { text: '  ' }] } })).code, 400);
+  assert.equal((await call({ body: null })).code, 400);
+});
+test('sends only the last 10, each cut to 500 characters', async () => {
+  const messages = Array.from({ length: 14 }, (_, i) => ({ mine: false, text: `m${i} ` + 'x'.repeat(900) }));
+  await call({ body: { messages } });
+  const lines = sent.messages[1].content.split('\n');
+  assert.equal(lines.length, 10);
+  assert.ok(lines[0].startsWith('Friend: m4 '));
+  assert.equal(lines[0].length, 'Friend: '.length + 500);
+});
+test('passes on the limit, reports a missing key', async () => {
+  fake({ groq: 429 });
+  assert.equal((await call()).code, 429);
+  delete process.env.GROQ_API_KEY;
+  assert.equal((await call()).code, 500);
+});
+test('returns at most 3 clean suggestions', async () => {
+  fake({ content: 'Here are some replies:\n1. "Yes!"\n2) Not today\n- Maybe\n4. Extra' });
+  assert.deepEqual((await call()).body.suggestions, ['Yes!', 'Not today', 'Maybe']);
+});

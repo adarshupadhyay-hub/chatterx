@@ -77,6 +77,25 @@ python3 -m http.server 8000
 
 Open <http://localhost:8000>.
 
+## AI reply suggestions (optional)
+
+Tap the ✨ button beside the message box to get three suggested replies. Only then are the last 10 text messages of that chat sent to Groq. Nothing is sent automatically.
+
+1. Create a free API key at [console.groq.com](https://console.groq.com/). In **Data Controls**, turn on **Zero Data Retention**.
+2. In [Vercel](https://vercel.com/), import this GitHub repo as a new project.
+3. Under **Settings > Environment Variables**, add `GROQ_API_KEY` with your key, then redeploy. Never put the key in the code.
+4. If you use the app from the Vercel address, you are done. If it is hosted elsewhere, add this line to `media-config.js` with your Vercel address:
+
+```js
+window.CHATTERX_AI_URL = 'https://your-project.vercel.app/api/suggest';
+```
+
+You can also set `ALLOWED_ORIGIN` in Vercel to your app's address (for example `https://name.github.io`) so other websites cannot call it from a browser.
+
+If you use your own Firebase project, also change `FIREBASE_WEB_KEY` in `api/suggest.js`.
+
+Anyone who can sign up to your app can use your free Groq limit. When it runs out, the app asks them to try again shortly.
+
 ## Deploying
 
 Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, which the camera, microphone and notifications need. Add your domain under **Firebase Authentication > Settings > Authorized domains**.
@@ -92,6 +111,7 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 | `features.js` | Typing, ticks, reactions, polls, lists, themes, achievements |
 | `capsule.js` | Time Capsules |
 | `calls.js` | Voice and video calls |
+| `suggest.js`, `api/suggest.js` | AI reply suggestions |
 | `media-config.js` | Cloudinary settings |
 | `firestore.rules` | Database security rules |
 | `sw.js` | Handles notification clicks |

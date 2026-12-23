@@ -518,3 +518,8 @@ h1, h2, h3, p { margin: 0; }
 .badge-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .badge-chips i { font-style: normal; font-size: 10.5px; padding: 2px 8px; border-radius: 12px; background: color-mix(in srgb, var(--primary) 20%, transparent); color: var(--primary); font-weight: 800; }
 .focus-inner .badge-chips { justify-content: center; } .focus-inner .badge-chips i { color: #d9ceff; background: rgba(124, 92, 255, .3); }
+
+/* AI reply suggestions */
+.suggest-row { display: flex; flex-wrap: wrap; gap: 6px; max-width: 820px; margin: 0 auto 8px; color: var(--muted); font-size: 13px; }
+.suggest-row.hidden { display: none; }
+.suggest-row .filter-chip { color: var(--text); text-align: left; }
