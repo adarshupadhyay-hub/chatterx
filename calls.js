@@ -74,7 +74,7 @@
     if (activeCall.peers.has(uid)) return activeCall.peers.get(uid);
     const pc = new RTCPeerConnection(rtcConfig);
     activeCall.peers.set(uid, pc);
-    activeCall.queues.set(uid, []);
+    if (!activeCall.queues.has(uid)) activeCall.queues.set(uid, []);
     activeCall.stream.getTracks().forEach(track => pc.addTrack(track, activeCall.stream));
     pc.onicecandidate = event => {
       if (event.candidate) addSignal(uid, 'candidate', event.candidate.toJSON()).catch(showError);
@@ -117,6 +117,31 @@
     }
   }
 
+  async function offerTo(uid) {
+    const pc = makePeer(uid);
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    await addSignal(uid, 'offer', {
+      type: offer.type,
+      sdp: offer.sdp
+    });
+  }
+
+  // A "join" is sent as an offer with a flag, so the Firestore rules stay the same.
+  function sayJoined(uid) {
+    return addSignal(uid, 'offer', { join: true });
+  }
+
+  // Only the member with the smaller uid makes the real offer, so two never cross.
+  async function handleJoin(peer) {
+    if (activeCall.peers.has(peer)) return;
+    if (getUser().uid < peer) return offerTo(peer);
+    if (!activeCall.pinged.has(peer)) {
+      activeCall.pinged.add(peer);
+      await sayJoined(peer);
+    }
+  }
+
   async function handleSignal(doc) {
     const signal = doc.data() || {};
     if (!activeCall || signal.to !== getUser()?.uid || processedSignals.has(doc.id)) return;
@@ -125,12 +150,17 @@
     if (!peer || !activeCall.members.includes(peer)) return;
     try {
       if (signal.kind === 'reject' || signal.kind === 'leave') {
+        activeCall.left.add(peer);
         activeCall.peers.get(peer)?.close();
         activeCall.peers.delete(peer);
         setStatus(`${displayName(peer)} ${signal.kind === 'reject' ? 'declined the call' : 'left the call'}`);
         if (activeCall.isCaller && activeCall.peers.size === 0 && activeCall.members.length === 1) await activeCall.ref.update({
           status: 'ended'
         });
+        return;
+      }
+      if (signal.kind === 'offer' && signal.payload?.join) {
+        if (!activeCall.left.has(peer)) await handleJoin(peer);
         return;
       }
       if (signal.kind === 'offer') {
@@ -151,7 +181,10 @@
         await flushCandidates(peer, pc);
       } else if (signal.kind === 'candidate') {
         if (pc?.remoteDescription) await pc.addIceCandidate(new RTCIceCandidate(signal.payload));
-        else activeCall.queues.get(peer)?.push(signal.payload);
+        else {
+          if (!activeCall.queues.has(peer)) activeCall.queues.set(peer, []);
+          activeCall.queues.get(peer).push(signal.payload);
+        }
       }
     } catch (error) {
       console.error('Call signaling error:', error);
@@ -225,6 +258,8 @@
         names,
         peers: new Map(),
         queues: new Map(),
+        left: new Set(),
+        pinged: new Set(),
         isCaller: true,
         signalStop: null,
         callStop: null
@@ -250,15 +285,7 @@
       });
       listenForSignals();
       listenForEnd();
-      for (const uid of members) {
-        const pc = makePeer(uid);
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        await addSignal(uid, 'offer', {
-          type: offer.type,
-          sdp: offer.sdp
-        });
-      }
+      for (const uid of members) await offerTo(uid);
     } catch (error) {
       if (activeCall) teardown();
       showError(error);
@@ -276,6 +303,8 @@
         stream,
         peers: new Map(),
         queues: new Map(),
+        left: new Set(),
+        pinged: new Set(),
         isCaller: false,
         signalStop: null,
         callStop: null
@@ -293,6 +322,9 @@
       await invitation.ref.update({
         status: 'active'
       });
+      for (const uid of invitation.members) {
+        if (uid !== invitation.callerId) await sayJoined(uid);
+      }
     } catch (error) {
       showError(error);
       if (invitation?.ref) addSignalTo(invitation.ref, invitation.callerId, 'reject').catch(() => {});

@@ -120,6 +120,6 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 ## Known limitations
 
 - Calls use STUN servers only, so they may fail on some mobile or office networks. A TURN server would fix this.
-- In group calls, members connect to the caller but not to each other.
+- Group calls connect every member directly, so large groups need a fast connection.
 - Uploads are limited to 25 MB per file.
 - There is no offline mode.
