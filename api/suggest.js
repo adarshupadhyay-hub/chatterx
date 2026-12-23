@@ -16,7 +16,7 @@ async function signedIn(token) {
 
 function clean(content) {
   return String(content || '').split('\n')
-    .map(line => line.trim().replace(/^(?:\d+[.)]|[-*•])\s*/, '').replace(/^["“](.*)["”]$/, '$1').trim())
+    .map(line => line.trim().replace(/^(?:\d+[.)](?!\d)|[-*•](?=\s))\s*/, '').replace(/^["“](.*)["”]$/, '$1').trim())
     .filter(line => line && !line.endsWith(':'))
     .slice(0, 3)
     .map(line => line.slice(0, 200));

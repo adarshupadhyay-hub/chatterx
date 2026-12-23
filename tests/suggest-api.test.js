@@ -57,3 +57,7 @@ test('returns at most 3 clean suggestions', async () => {
   fake({ content: 'Here are some replies:\n1. "Yes!"\n2) Not today\n- Maybe\n4. Extra' });
   assert.deepEqual((await call()).body.suggestions, ['Yes!', 'Not today', 'Maybe']);
 });
+test('keeps replies that start with a number or symbol', async () => {
+  fake({ content: '7.30 works for me\n-5 here, freezing!\n*hugs* miss you' });
+  assert.deepEqual((await call()).body.suggestions, ['7.30 works for me', '-5 here, freezing!', '*hugs* miss you']);
+});

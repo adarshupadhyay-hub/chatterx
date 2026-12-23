@@ -24,6 +24,8 @@ if (typeof document !== 'undefined') (() => {
     const messages = recentTexts(getChat()?.messages, ME());
     if (!messages.length) return toast('There is no text to reply to yet.');
     clear();
+    document.querySelector('#composerMenu').classList.add('hidden');
+    document.querySelector('#emojiPanel').classList.add('hidden');
     const mine = turn;
     button.disabled = true;
     box.textContent = 'Thinking…';
