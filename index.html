@@ -18,6 +18,9 @@
   <!-- Icon sprite -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <defs>
+      <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-screen" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4M12 13V7m-3 3 3-3 3 3"/></symbol>
+      <symbol id="i-speaker" viewBox="0 0 24 24"><path d="M11 5 6 9H2v6h4l5 4Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></symbol>
       <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
       <symbol id="i-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
       <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
@@ -290,19 +293,22 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <section class="call-overlay hidden" id="callOverlay" aria-label="Call" aria-live="polite">
-    <div class="call-window">
-      <p class="eyebrow">CHATTERX CALL</p>
+  <section class="call-overlay hidden" id="callOverlay" aria-label="Call">
+    <header class="call-top">
+      <button type="button" class="call-mini-button" id="callMini" data-call-action="mini" aria-label="Back to chat"><svg class="ic"><use href="#i-down"/></svg></button>
+      <p class="eyebrow" id="callKind">ChatterX call</p>
       <h2 id="callTitle">Call</h2>
-      <p class="call-status" id="callStatus">Connecting…</p>
-      <div class="call-tiles" id="callTiles"></div>
-      <div class="call-controls">
-        <button type="button" class="button-secondary hidden" id="callAccept" data-call-action="accept">Answer</button>
-        <button type="button" class="button-secondary" id="callMute" data-call-action="mute">Mute mic</button>
-        <button type="button" class="button-secondary hidden" id="callCamera" data-call-action="camera">Turn camera off</button>
-        <button type="button" class="button-primary call-end" id="callHangup" data-call-action="hangup">End call</button>
-      </div>
-      <p class="call-footnote">Allow camera and microphone access when your browser asks.</p>
+      <p class="call-status" id="callStatus" aria-live="polite">Connecting…</p>
+    </header>
+    <div class="call-tiles" id="callTiles"></div>
+    <div class="call-controls">
+        <button type="button" class="call-btn hidden" id="callSpeaker" data-call-action="speaker"><i><svg class="ic"><use href="#i-speaker"/></svg></i><span>Speaker</span></button>
+        <button type="button" class="call-btn" id="callCamera" data-call-action="camera"><i><svg class="ic"><use href="#i-video"/></svg></i><span>Camera</span></button>
+        <button type="button" class="call-btn hidden" id="callFlip" data-call-action="flip"><i><svg class="ic"><use href="#i-refresh"/></svg></i><span>Flip</span></button>
+        <button type="button" class="call-btn hidden" id="callShare" data-call-action="share"><i><svg class="ic"><use href="#i-screen"/></svg></i><span>Share screen</span></button>
+        <button type="button" class="call-btn" id="callMute" data-call-action="mute"><i><svg class="ic"><use href="#i-mic"/></svg></i><span>Mute</span></button>
+        <button type="button" class="call-btn accept hidden" id="callAccept" data-call-action="accept"><i><svg class="ic"><use href="#i-phone"/></svg></i><span>Answer</span></button>
+        <button type="button" class="call-btn end" id="callHangup" data-call-action="hangup"><i><svg class="ic"><use href="#i-phone"/></svg></i><span>End</span></button>
     </div>
   </section>
 

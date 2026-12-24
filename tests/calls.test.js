@@ -17,9 +17,9 @@ function world(uids, seed) {
   const signalDoc = d => ({ id: d.id, data: () => d });
   const callRef = key => ({
     id: key,
-    set: async data => { calls[key] = data; listeners.filter(l => l.inbox && data.members.includes(l.uid)).forEach(l => l.fn({ docChanges: () => [change({ id: key, ref: callRef(key), data: () => calls[key] })] })); },
+    set: async data => { if (calls.blocked) throw new Error('blocked'); calls[key] = data; listeners.filter(l => l.inbox && data.members.includes(l.uid)).forEach(l => l.fn({ docChanges: () => [change({ id: key, ref: callRef(key), data: () => calls[key] })] })); },
     update: async data => { Object.assign(calls[key], data); listeners.filter(l => l.call === key).forEach(l => l.fn({ exists: true, data: () => calls[key] })); },
-    onSnapshot: fn => { listeners.push({ call: key, fn }); return () => {}; },
+    onSnapshot: fn => { const l = { call: key, fn }; listeners.push(l); return () => { l.call = null; }; },
     collection: () => ({
       add: async s => {
         assert.ok(RULE_KINDS.includes(s.kind), 'security rules reject kind ' + s.kind);
@@ -46,6 +46,8 @@ function world(uids, seed) {
     class PC {
       constructor() { this.candidates = 0; peers.push(this); }
       addTrack() {}
+      addTransceiver() { this.video = true; }
+      getTransceivers() { return [{ receiver: { track: { kind: 'video' } }, sender: { replaceTrack: async () => {} }, direction: 'sendrecv' }]; }
       async createOffer() { return { type: 'offer', sdp: uid }; }
       async createAnswer() { return { type: 'answer', sdp: uid }; }
       async setLocalDescription(d) { this.localDescription = d; setImmediate(() => this.onicecandidate({ candidate: { toJSON: () => ({ from: uid }) } })); }
@@ -57,22 +59,30 @@ function world(uids, seed) {
       close() { this.closed = true; }
     }
     let click;
-    const element = () => ({ classList: { add() {}, remove() {}, toggle() {} }, dataset: {}, style: {}, append() {}, replaceChildren() {} });
+    const timers = new Map(); let timerId = 0;
+    const notes = [], logged = [];
+    const element = () => ({ classList: { add() {}, remove() {}, toggle() {} }, dataset: {}, style: {}, append() {}, replaceChildren() {}, remove() {}, setAttribute() {}, querySelector: () => ({}) });
     const window = {};
     const context = {
       window, console: { warn() {}, error() {} }, CSS: { escape: s => s },
       document: { querySelector: element, createElement: element, addEventListener: (_t, fn) => { click = fn; } },
-      navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [] }) } },
+      navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [] }), getDisplayMedia: async () => ({}) } },
       firebase: { firestore: { FieldValue: { serverTimestamp: () => 0 } } },
+      setTimeout: (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; }, clearTimeout: key => timers.delete(key),
+      setInterval: () => 0, clearInterval() {}, AbortController,
+      MediaStream: class { constructor() { this.tracks = []; } addTrack(t) { this.tracks.push(t); } },
       RTCPeerConnection: PC, RTCSessionDescription: function (d) { return d; }, RTCIceCandidate: function (d) { return d; }
     };
     vm.runInNewContext(code, context);
-    window.ChatterCalls.init({ database: db, getUser: () => ({ uid }), notify() {},
+    window.ChatterCalls.init({ database: db, getUser: () => ({ uid, displayName: uid }), notify: m => notes.push(m), logCall: (_chat, text) => logged.push(text),
       getChat: () => ({ cloud: true, firestoreId: 'chat', group: true, name: 'G', members: uids }) });
     const press = action => click({ target: { closest: () => ({ dataset: { callAction: action } }) } });
     clients[uid] = { start: () => window.ChatterCalls.start('audio'), press,
+      notes, logged, fire: ms => [...timers].filter(([, t]) => t.ms === ms).forEach(([key, t]) => { timers.delete(key); t.fn(); }),
       linked: () => peers.filter(p => !p.closed && p.remoteDescription && p.candidates).map(p => p.other).sort() };
   }
+  clients.calls = calls;
+  clients.signals = signals;
   return clients;
 }
 const orders = list => list.length < 2 ? [list] : list.flatMap((x, i) => orders(list.filter((_, j) => j !== i)).map(r => [x, ...r]));
@@ -110,4 +120,47 @@ test('someone who left is not connected to a late joiner', async () => {
     c.c.press('accept'); await settle();
     assert.deepEqual([c.a.linked(), c.c.linked()], [['c'], ['a']], 'seed ' + seed);
   }
+});
+
+test('hanging up before an answer ends the call and leaves a missed-call note', async () => {
+  const c = world(['a', 'b'], 1);
+  await c.a.start(); await settle();
+  c.a.press('hangup'); await settle();
+  assert.equal(c.calls.call1.status, 'ended');
+  assert.deepEqual(c.a.logged, ['📞 Missed voice call']);
+  assert.deepEqual(c.b.notes, ['Missed call from a']);
+  c.b.press('accept'); await settle();
+  assert.deepEqual(c.b.linked(), [], 'the ringing screen is gone');
+});
+
+test('an unanswered call gives up after 45 seconds', async () => {
+  const c = world(['a', 'b'], 1);
+  await c.a.start(); await settle();
+  c.a.fire(45000); await settle();
+  assert.equal(c.calls.call1.status, 'ended');
+  assert.ok(c.a.notes.includes('No answer'));
+  assert.equal(c.a.logged.length, 1);
+});
+
+test('declining a one-to-one call ends it for the caller', async () => {
+  const c = world(['a', 'b'], 1);
+  await c.a.start(); await settle();
+  c.b.press('hangup'); await settle();
+  assert.equal(c.calls.call1.status, 'ended');
+  assert.ok(c.a.notes.some(n => n.includes('declined')));
+});
+
+test('leaving an answered group call keeps it going for the others', async () => {
+  const c = await run(['a', 'b', 'c'], 'a', ['b', 'c'], 7);
+  c.a.press('hangup'); await settle();
+  assert.equal(c.calls.call1.status, 'active');
+  assert.deepEqual([c.b.linked(), c.c.linked()], [['c'], ['b']]);
+  assert.deepEqual(c.a.logged, [], 'an answered call is not a missed call');
+});
+
+test('a call that could not be placed leaves no missed-call note', async () => {
+  const c = world(['a', 'b'], 1);
+  c.calls.blocked = true;
+  await c.a.start(); await settle();
+  assert.deepEqual(c.a.logged, []);
 });

@@ -22,7 +22,9 @@ ChatterX is a social chat app that runs in the browser. It is built with plain H
 - **Orbit:** see the friends you chat with most, plus achievements
 
 ### Calls and app
-- Voice and video calls (WebRTC)
+- One-to-one and group voice and video calls with a full-screen call page
+- Mute, camera on or off, switch camera, speaker choice and screen sharing (where the device supports it)
+- Ringing, "No answer" after 45 seconds, missed-call notes, and a small bar so you can keep chatting
 - Dark and light themes
 - Browser notifications while the app is open
 - Can be added to your home screen
@@ -96,6 +98,14 @@ If you use your own Firebase project, also change `FIREBASE_WEB_KEY` in `api/sug
 
 Anyone who can sign up to your app can use your free Groq limit. When it runs out, the app asks them to try again shortly.
 
+## Call relay (recommended)
+
+Some mobile and office networks block direct connections. A free [Cloudflare TURN](https://developers.cloudflare.com/realtime/turn/) key relays those calls.
+
+1. In the Cloudflare dashboard, create a TURN key.
+2. In Vercel, under **Settings > Environment Variables**, add `CF_TURN_KEY_ID` and `CF_TURN_API_TOKEN`, then redeploy.
+3. If the app is not served from Vercel, set `window.CHATTERX_TURN_URL` in `media-config.js` to `https://your-project.vercel.app/api/turn`.
+
 ## Deploying
 
 Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, which the camera, microphone and notifications need. Add your domain under **Firebase Authentication > Settings > Authorized domains**.
@@ -110,7 +120,7 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 | `social.js` | Moments, Discover, Orbit |
 | `features.js` | Typing, ticks, reactions, polls, lists, themes, achievements |
 | `capsule.js` | Time Capsules |
-| `calls.js` | Voice and video calls |
+| `calls.js`, `api/turn.js` | Voice and video calls, call relay |
 | `suggest.js`, `api/suggest.js` | AI reply suggestions |
 | `media-config.js` | Cloudinary settings |
 | `firestore.rules` | Database security rules |
@@ -119,7 +129,9 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 
 ## Known limitations
 
-- Calls use STUN servers only, so they may fail on some mobile or office networks. A TURN server would fix this.
+- Without the call relay, calls may fail on some mobile or office networks.
+- Calls only ring while ChatterX is open.
+- Phone browsers cannot share the screen, and only some let you switch the speaker.
 - Group calls connect every member directly, so large groups need a fast connection.
 - Uploads are limited to 25 MB per file.
 - There is no offline mode.

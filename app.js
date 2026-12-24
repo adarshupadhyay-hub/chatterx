@@ -241,7 +241,11 @@ function restoreState(user) {
     getChat,
     notify: toast,
     isCallMuted: () => !!state?.muteCalls,
-    notifyIncomingCall: data => incomingCallNotice(data)
+    notifyIncomingCall: data => incomingCallNotice(data),
+    getName: uid => nameOf(uid),
+    getPhoto: uid => photoOf(uid),
+    getGroupName: chatId => { const chat = getChat(chatId); return chat?.group ? chat.groupName : ''; },
+    logCall: logMissedCall
   });
 }
 function applyTheme(theme) {
@@ -553,6 +557,20 @@ async function sendMessage({ text = '', media = null, kind = '', pulsePattern = 
     if (!media) input.value = previousText;
     pendingReply = previousReply;
     toast('Message was not sent. Check your connection and Firestore rules.');
+  }
+}
+// Leaves a "missed call" note in the chat when nobody answered.
+async function logMissedCall(chatId, text) {
+  if (!db || !currentUser) return;
+  try {
+    const stamp = firebase.firestore.FieldValue.serverTimestamp();
+    await db.collection('chats').doc(chatId).collection('messages').add({
+      text, from: 'me', senderId: ME(), senderName: state.name, time: formatClock(),
+      mediaUrl: '', mediaType: '', reply: '', messageKind: '', createdAt: stamp
+    });
+    await db.collection('chats').doc(chatId).update({ lastMessage: text, lastSenderId: ME(), updatedAt: stamp });
+  } catch (error) {
+    console.warn('Could not save the missed call:', error);
   }
 }
 async function updateMessageCount() {
