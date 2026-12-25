@@ -342,7 +342,7 @@ h1, h2, h3, p { margin: 0; }
 /* calls */
 
 /* ---------- orbit ---------- */
-.orbit-stage { --orbit-line: rgba(170, 185, 255, .2); position: relative; width: 100%; max-width: 640px; aspect-ratio: 1; margin: 0 auto; border-radius: 32px; overflow: hidden; background: radial-gradient(circle at 50% 50%, #1b1f6b 0%, #0b1033 55%, #060a22 100%); border: 1px solid var(--line); box-shadow: var(--shadow), inset 0 0 80px rgba(124, 92, 255, .15); touch-action: manipulation; }
+.orbit-stage { --orbit-line: rgba(170, 185, 255, .2); position: relative; width: 100%; max-width: 640px; aspect-ratio: 1; margin: 0 auto; border-radius: 32px; overflow: hidden; background: radial-gradient(circle at 50% 50%, #1b1f6b 0%, #0b1033 55%, #060a22 100%); border: 1px solid var(--line); box-shadow: var(--shadow), inset 0 0 80px rgba(124, 92, 255, .15); touch-action: manipulation; container-type: inline-size; }
 .orbit-sky { position: absolute; inset: 0; background-image: radial-gradient(1.5px 1.5px at 12% 18%, #fff, transparent), radial-gradient(1px 1px at 28% 72%, #cfd8ff, transparent), radial-gradient(1.5px 1.5px at 44% 9%, #fff, transparent), radial-gradient(1px 1px at 63% 36%, #fff, transparent), radial-gradient(2px 2px at 82% 22%, #cfe3ff, transparent), radial-gradient(1px 1px at 91% 67%, #fff, transparent), radial-gradient(1.5px 1.5px at 7% 88%, #fff, transparent), radial-gradient(1px 1px at 56% 91%, #cfd8ff, transparent), radial-gradient(1px 1px at 74% 82%, #fff, transparent), radial-gradient(1px 1px at 36% 44%, #fff, transparent); animation: twinkle 4s ease-in-out infinite alternate; }
 .orbit-meteors { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 1; }
 .meteor { position: absolute; left: var(--x); top: var(--y); width: var(--len, 100px); height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, #fff); filter: drop-shadow(0 0 6px #9fb4ff); opacity: 0; transform: rotate(145deg); animation: meteor 1.3s ease-in forwards; }
@@ -350,12 +350,16 @@ h1, h2, h3, p { margin: 0; }
 .orbit-sun { position: absolute; left: 50%; top: 50%; width: 15%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; padding: 3px; background: conic-gradient(#ffd37a, #ff8a4c, #ffd37a); box-shadow: 0 0 30px 8px rgba(255, 170, 70, .55), 0 0 80px 22px rgba(255, 120, 50, .3); z-index: 3; animation: sun 3s ease-in-out infinite alternate; }
 .orbit-sun .avatar { border: 2px solid #1a0f2e; }
 .sun-label { position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%); font-size: 11px; font-weight: 800; letter-spacing: .1em; color: #ffd9a0; text-transform: uppercase; }
-.orbit-track { position: absolute; left: calc(50% - var(--r) * 1%); top: calc(50% - var(--r) * 1%); width: calc(var(--r) * 2%); aspect-ratio: 1; border-radius: 50%; border: 1px dashed var(--orbit-line); animation: spin var(--dur) linear infinite; animation-delay: calc(var(--dur) * var(--phase) * -1); z-index: 2; }
-.planet { position: absolute; left: 50%; top: 0; width: var(--size); height: var(--size); margin: calc(var(--size) / -2) 0 0 calc(var(--size) / -2); border-radius: 50%; transition: transform .2s; }
+.orbit-track { position: absolute; left: calc(50% - var(--r) * 1%); top: calc(50% - var(--r) * 1%); width: calc(var(--r) * 2%); aspect-ratio: 1; border-radius: 50%; border: 1px dashed var(--orbit-line); transform: rotate(calc(var(--phase) * 360deg)); animation: orbit-spin var(--dur) linear infinite; animation-delay: calc(var(--dur) * var(--phase) * -1); z-index: 4; pointer-events: none; }
+.orbit-track.twin { border-color: transparent; }
+@keyframes orbit-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+.planet { position: absolute; left: 50%; top: 0; width: calc(var(--size) * 1cqw); height: calc(var(--size) * 1cqw); margin: calc(var(--size) * -.5cqw) 0 0 calc(var(--size) * -.5cqw); border-radius: 50%; transition: transform .2s; pointer-events: auto; }
 .planet:hover { transform: scale(1.12); }
-.planet-spin { position: relative; display: block; width: 100%; height: 100%; border-radius: 50%; animation: spin var(--dur) linear infinite reverse; animation-delay: calc(var(--dur) * var(--phase) * -1); }
+.planet-spin { position: relative; display: block; width: 100%; height: 100%; border-radius: 50%; transform: rotate(calc(var(--phase) * -360deg)); animation: orbit-spin var(--dur) linear infinite reverse; animation-delay: calc(var(--dur) * var(--phase) * -1); }
+.planet-spin .avatar { font-size: calc(var(--size) * .42cqw); }
+.orbit-stage:has(.planet:hover, .planet:focus-visible) :is(.orbit-track, .planet-spin) { animation-play-state: paused; }
 .planet-spin .avatar { box-shadow: 0 0 0 2px rgba(190, 205, 255, .6), 0 0 18px rgba(124, 140, 255, .6); }
-.planet-name { position: absolute; left: 50%; top: calc(100% + 3px); transform: translateX(-50%); padding: 1px 7px; border-radius: 10px; background: rgba(6, 10, 34, .7); color: #dfe5ff; font-size: 10px; font-weight: 700; white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; }
+.planet-name { position: absolute; left: 50%; top: calc(100% + 3px); transform: translateX(-50%); padding: 1px 7px; border-radius: 10px; background: rgba(6, 10, 34, .7); color: #dfe5ff; font-size: 10px; font-weight: 700; white-space: nowrap; max-width: 90px; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .orbit-stage.is-focused .orbit-track, .orbit-stage.is-focused .planet-spin, .orbit-stage.is-focused .orbit-sun, .orbit-stage.is-focused .orbit-sky { animation-play-state: paused; }
 .orbit-empty { position: absolute; left: 12%; right: 12%; bottom: 8%; text-align: center; color: #aab4e6; font-size: 13px; z-index: 3; }
 .orbit-focus { position: absolute; inset: 0; z-index: 10; }

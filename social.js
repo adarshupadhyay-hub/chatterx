@@ -376,6 +376,28 @@ function orbitFriends() {
 }
 
 /* =====================  orbit: drawing  ===================== */
+// Fits every friend on rings around you. Sizes are percentages of the stage width.
+function orbitLayout(n) {
+  if (!n) return { size: 0, rings: [] };
+  let size = 14, radii = [], room = [];
+  for (; ; size -= 0.5) {
+    const min = 9 + size / 2 + 1, max = 48 - size / 2;
+    const slots = Math.floor((max - min) / (size * 1.1)) + 1;
+    radii = Array.from({ length: slots }, (_, i) => slots === 1 ? (min + max) / 2 : min + i * (max - min) / (slots - 1));
+    room = radii.map(r => Math.floor(2 * Math.PI * r / (size * 1.25)));
+    if (room.reduce((a, b) => a + b, 0) >= n || size <= 4) break;
+  }
+  // As few rings as needed, but up to three so a few friends still look like a solar system.
+  let used = 1;
+  while (used < radii.length && room.slice(0, used).reduce((a, b) => a + b, 0) < n) used++;
+  used = Math.max(used, Math.min(n, radii.length, 3));
+  const pick = Array.from({ length: used }, (_, i) => used === 1 ? Math.floor(radii.length / 2) : Math.round(i * (radii.length - 1) / (used - 1)));
+  const rings = pick.map(i => ({ r: radii[i], room: room[i], count: 1 }));
+  for (let left = n - used; left > 0; left--) {
+    rings.reduce((best, ring) => ring.count / ring.room < best.count / best.room ? ring : best).count++;
+  }
+  return { size, rings };
+}
 function drawOrbit() {
   const stage = $('#friendOrbit');
   if (!stage || !state) return;
@@ -384,17 +406,16 @@ function drawOrbit() {
   if (typeof drawAchievements === 'function') drawAchievements(friends);
   const max = Math.max(1, ...friends.map(f => f.seconds));
   $('#orbitFriends').innerHTML = friends.map((f, i) => `<button class="orbit-row" data-orbit-uid="${esc(f.id)}"><span class="rank">${i + 1}</span>${avatar(f.name, f.photoURL)}<span class="orbit-row-copy"><strong>${esc(f.name)}</strong><small>${esc(fmtDuration(f.seconds))} chatting · ${f.sent.toLocaleString()} sent</small>${typeof friendBadgeChips === 'function' ? friendBadgeChips(f, i) : ''}</span><span class="orbit-bar"><i style="width:${Math.max(3, f.seconds / max * 100)}%"></i></span></button>`).join('') || `<div class="empty-note"><span class="empty-ic">${icon('planet', 'ic-planet')}</span><strong>No planets yet</strong><p>Add friends in Discover. The ones you chat with most will orbit closest to you.</p><button class="button-primary" data-action="go-discover">Find people</button></div>`;
-  const shown = friends.slice(0, 12);
-  const sig = shown.map(f => f.id + f.photoURL + f.name).join('|') + '|' + (state.photoURL || '') + state.name;
+  const sig = friends.map(f => f.id + f.photoURL + f.name).join('|') + '|' + (state.photoURL || '') + state.name;
   if (sig === orbitSig || orbitFocusUid) return;
   orbitSig = sig;
-  const n = shown.length;
-  const tracks = shown.map((f, i) => {
-    const r = n === 1 ? 30 : 23 + i * (15 / (n - 1));
-    const size = Math.round((n > 8 ? 42 : 54) - (n > 1 ? i / (n - 1) : 0) * (n > 8 ? 10 : 14));
-    const dur = 26 + i * 7, phase = ((i * 0.618) % 1).toFixed(3);
-    return `<div class="orbit-track" style="--r:${r.toFixed(2)};--dur:${dur}s;--phase:${phase}"><button class="planet" data-orbit-uid="${esc(f.id)}" style="--size:${size}px" aria-label="${esc(f.name)}"><span class="planet-spin">${avatar(f.name, f.photoURL, 'fill')}<span class="planet-name">${esc(f.name.split(' ')[0])}</span></span></button></div>`;
-  }).join('');
+  const n = friends.length;
+  const { size, rings } = orbitLayout(n);
+  let next = 0; // friends are sorted, so the ones you chat with most take the inner rings
+  const tracks = rings.map(({ r, count }, ring) => friends.slice(next, next += count).map((f, i) => {
+    const dur = 45 + ring * 15, phase = (i / count + ring * 0.13).toFixed(3);
+    return `<div class="orbit-track${i ? ' twin' : ''}" style="--r:${r.toFixed(2)};--dur:${dur}s;--phase:${phase}"><button class="planet" data-orbit-uid="${esc(f.id)}" style="--size:${size}" aria-label="${esc(f.name)}"><span class="planet-spin">${avatar(f.name, f.photoURL, 'fill')}${n > 8 ? '' : `<span class="planet-name">${esc(f.name.split(' ')[0])}</span>`}</span></button></div>`;
+  }).join('')).join('');
   stage.innerHTML = `<div class="orbit-sky"></div><div class="orbit-meteors"></div><div class="orbit-core-glow"></div>${tracks}<div class="orbit-sun">${avatar(state.name, state.photoURL, 'fill')}<span class="sun-label">You</span></div>${n ? '' : '<p class="orbit-empty">Your friends will appear here once you add them.</p>'}<div class="orbit-focus hidden"></div>`;
 }
 function orbitEnter() {
