@@ -144,7 +144,7 @@ function uploadWithToast(file, label = 'Uploading') {
   return uploadToCloudinary(file, p => toast(`${label}… ${Math.round(p * 100)}%`));
 }
 function renderMedia(url, type = 'image') {
-  if (!url) return '';
+  if (!/^(https:|blob:|data:(image|video|audio)\/)/i.test(url || '')) return '';
   if (type === 'video') return `<video controls playsinline preload="metadata" src="${esc(url)}"></video>`;
   if (type === 'audio') return `<audio controls preload="metadata" src="${esc(url)}"></audio>`;
   return `<a class="media-link" href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(cdn(url, 'w_900,c_limit,q_auto,f_auto'))}" alt="Shared photo" loading="lazy"></a>`;
@@ -314,7 +314,7 @@ function listenChats() {
     // keep a just-created chat that the server has not echoed yet
     const pendingChat = state.conversations.filter(chat => chat.cloud && !next.some(item => item.firestoreId === chat.firestoreId) && Date.now() - (chat.updatedAt || 0) < 15000);
     state.conversations = next.concat(pendingChat);
-    loadProfiles(next.filter(chat => chat.otherId).map(chat => chat.otherId));
+    loadProfiles(next.flatMap(chat => chat.group ? chat.members : [chat.otherId]));
     alerts.forEach(notifyMessage);
     drawChats();
     updateBadges();
@@ -389,8 +389,8 @@ function messageMarkup(message, { mine, grouped, chat, prevName }) {
   const showName = chat.group && !mine && !grouped;
   const pulse = kind === 'pulse' ? `<button type="button" class="pulse-pattern" data-action="play-pulse" data-pattern="${esc((message.pulsePattern || []).join(','))}" aria-label="Play pulse">${(message.pulsePattern || []).map(n => `<i style="height:${Math.max(6, Number(n) * 4)}px"></i>`).join('')}</button>` : '';
   const hasText = kind === 'pulse' ? false : !!body;
-  const avatarCell = chat.group && !mine ? `<span class="msg-avatar">${grouped ? '' : avatar(message.senderName || nameOf(message.senderId), photoOf(message.senderId), 'xs')}</span>` : '';
-  return `<div class="message-row ${mine ? 'mine' : 'theirs'} ${grouped ? 'grouped' : ''}" data-message-id="${esc(message.id)}">${avatarCell}<div class="message-col">${showName ? `<small class="sender-name">${esc(message.senderName || nameOf(message.senderId))}</small>` : ''}<div class="message-bubble ${media && !hasText ? 'media-only' : ''}">${message.reply ? `<span class="message-reply">${icon('reply')}${esc(message.reply)}</span>` : ''}${hasText ? `<span class="message-text">${body}</span>` : ''}${media}${pulse}<span class="message-meta">${esc(time)}${message.editedAt ? ' · edited' : ''}${mine && typeof tickMarkup === 'function' ? tickMarkup(message, chat) : ''}</span></div>${typeof reactionsMarkup === 'function' ? reactionsMarkup(message) : ''}<div class="message-actions"><button type="button" data-action="react-pick" data-id="${esc(message.id)}" title="React">${icon('smile')}</button><button type="button" data-action="reply-message" data-id="${esc(message.id)}" title="Reply">${icon('reply')}</button><button type="button" data-action="copy-message" data-id="${esc(message.id)}" title="Copy">${icon('copy')}</button><button type="button" data-action="save-message" data-id="${esc(message.id)}" title="Save">${icon('star')}</button>${mine && !media && kind !== 'poll' && kind !== 'todo' ? `<button type="button" data-action="edit-message" data-id="${esc(message.id)}" title="Edit">${icon('edit')}</button>` : ''}</div></div></div>`;
+  const avatarCell = chat.group && !mine ? `<span class="msg-avatar">${grouped ? '' : avatar(nameOf(message.senderId, message.senderName || 'Member'), photoOf(message.senderId), 'xs')}</span>` : '';
+  return `<div class="message-row ${mine ? 'mine' : 'theirs'} ${grouped ? 'grouped' : ''}" data-message-id="${esc(message.id)}">${avatarCell}<div class="message-col">${showName ? `<small class="sender-name">${esc(nameOf(message.senderId, message.senderName || 'Member'))}</small>` : ''}<div class="message-bubble ${media && !hasText ? 'media-only' : ''}">${message.reply ? `<span class="message-reply">${icon('reply')}${esc(message.reply)}</span>` : ''}${hasText ? `<span class="message-text">${body}</span>` : ''}${media}${pulse}<span class="message-meta">${esc(time)}${message.editedAt ? ' · edited' : ''}${mine && typeof tickMarkup === 'function' ? tickMarkup(message, chat) : ''}</span></div>${typeof reactionsMarkup === 'function' ? reactionsMarkup(message) : ''}<div class="message-actions"><button type="button" data-action="react-pick" data-id="${esc(message.id)}" title="React">${icon('smile')}</button><button type="button" data-action="reply-message" data-id="${esc(message.id)}" title="Reply">${icon('reply')}</button><button type="button" data-action="copy-message" data-id="${esc(message.id)}" title="Copy">${icon('copy')}</button><button type="button" data-action="save-message" data-id="${esc(message.id)}" title="Save">${icon('star')}</button>${mine && !media && kind !== 'poll' && kind !== 'todo' ? `<button type="button" data-action="edit-message" data-id="${esc(message.id)}" title="Edit">${icon('edit')}</button>` : ''}</div></div></div>`;
 }
 
 function drawChatHeader(chat) {
@@ -1128,7 +1128,7 @@ async function handleAction(action, button) {
     case 'reply-message': {
       const chat = getChat(), msg = chat?.messages.find(item => item.id === id);
       pendingReply = (msg?.text || 'Shared media').slice(0, 120);
-      $('#replyToName').textContent = msg?.senderId === ME() ? 'yourself' : (msg?.senderName || chatName(chat));
+      $('#replyToName').textContent = msg?.senderId === ME() ? 'yourself' : nameOf(msg?.senderId, msg?.senderName || chatName(chat));
       $('#replyPreview').classList.remove('hidden');
       $('#messageInput').focus();
       return;

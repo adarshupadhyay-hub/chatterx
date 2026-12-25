@@ -106,6 +106,10 @@ Some mobile and office networks block direct connections. A free [Cloudflare TUR
 2. In Vercel, under **Settings > Environment Variables**, add `CF_TURN_KEY_ID` and `CF_TURN_API_TOKEN`, then redeploy.
 3. If the app is not served from Vercel, set `window.CHATTERX_TURN_URL` in `media-config.js` to `https://your-project.vercel.app/api/turn`.
 
+## Error reports
+
+Crashes are sent to [Sentry](https://sentry.io/) (errors only: no screen recording, no message contents). Settings are in `sentry-config.js`. In your own copy, replace the Sentry script address in `index.html`, or remove both Sentry script lines.
+
 ## Deploying
 
 Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, which the camera, microphone and notifications need. Add your domain under **Firebase Authentication > Settings > Authorized domains**.
