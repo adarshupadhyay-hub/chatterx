@@ -369,7 +369,7 @@ function drawChats() {
   list.innerHTML = chats.map(chat => {
     const unread = isUnread(chat);
     const preview = chat.lastMessage ? `${chat.lastSenderId === ME() ? 'You: ' : ''}${chat.lastMessage}` : 'Say hello 👋';
-    return `<button class="conversation-item ${chat.id === selectedId ? 'active' : ''} ${unread ? 'unread' : ''}" data-chat-id="${esc(chat.id)}">${chatAvatar(chat)}<span class="conversation-copy"><span class="conversation-top"><strong>${esc(chatName(chat))}</strong><time>${chat.updatedAt ? esc(shortTime(chat.updatedAt)) : ''}</time></span><span class="conversation-bottom"><small>${esc(preview)}</small>${state.pinned.includes(chat.id) ? `<span class="pin-mark">${icon('pin')}</span>` : ''}${unread ? '<span class="conversation-unread"></span>' : ''}</span></span></button>`;
+    return `<button class="conversation-item ${chat.id === selectedId ? 'active' : ''} ${unread ? 'unread' : ''}" data-chat-id="${esc(chat.id)}">${chatAvatar(chat)}<span class="conversation-copy"><span class="conversation-top"><strong>${esc(chatName(chat))}</strong>${window.ChatterExtras?.badge(chat.id) || ''}<time>${chat.updatedAt ? esc(shortTime(chat.updatedAt)) : ''}</time></span><span class="conversation-bottom"><small>${esc(preview)}</small>${state.pinned.includes(chat.id) ? `<span class="pin-mark">${icon('pin')}</span>` : ''}${unread ? '<span class="conversation-unread"></span>' : ''}</span></span></button>`;
   }).join('') || `<div class="conversation-empty"><strong>${query ? 'No conversations found' : 'No conversations yet'}</strong><p>${query ? 'Try another search.' : 'Start chatting with one of your friends.'}</p>${!query ? '<button class="button-primary" data-action="new-chat">Start a conversation</button>' : ''}</div>`;
   if (selectedId && !getChat()) { selectedId = null; hideChat(); }
 }
@@ -390,7 +390,7 @@ function messageMarkup(message, { mine, grouped, chat, prevName }) {
   const pulse = kind === 'pulse' ? `<button type="button" class="pulse-pattern" data-action="play-pulse" data-pattern="${esc((message.pulsePattern || []).join(','))}" aria-label="Play pulse">${(message.pulsePattern || []).map(n => `<i style="height:${Math.max(6, Number(n) * 4)}px"></i>`).join('')}</button>` : '';
   const hasText = kind === 'pulse' ? false : !!body;
   const avatarCell = chat.group && !mine ? `<span class="msg-avatar">${grouped ? '' : avatar(nameOf(message.senderId, message.senderName || 'Member'), photoOf(message.senderId), 'xs')}</span>` : '';
-  return `<div class="message-row ${mine ? 'mine' : 'theirs'} ${grouped ? 'grouped' : ''}" data-message-id="${esc(message.id)}">${avatarCell}<div class="message-col">${showName ? `<small class="sender-name">${esc(nameOf(message.senderId, message.senderName || 'Member'))}</small>` : ''}<div class="message-bubble ${media && !hasText ? 'media-only' : ''}">${message.reply ? `<span class="message-reply">${icon('reply')}${esc(message.reply)}</span>` : ''}${hasText ? `<span class="message-text">${body}</span>` : ''}${media}${pulse}<span class="message-meta">${esc(time)}${message.editedAt ? ' · edited' : ''}${mine && typeof tickMarkup === 'function' ? tickMarkup(message, chat) : ''}</span></div>${typeof reactionsMarkup === 'function' ? reactionsMarkup(message) : ''}<div class="message-actions"><button type="button" data-action="react-pick" data-id="${esc(message.id)}" title="React">${icon('smile')}</button><button type="button" data-action="reply-message" data-id="${esc(message.id)}" title="Reply">${icon('reply')}</button><button type="button" data-action="copy-message" data-id="${esc(message.id)}" title="Copy">${icon('copy')}</button><button type="button" data-action="save-message" data-id="${esc(message.id)}" title="Save">${icon('star')}</button>${mine && !media && kind !== 'poll' && kind !== 'todo' ? `<button type="button" data-action="edit-message" data-id="${esc(message.id)}" title="Edit">${icon('edit')}</button>` : ''}</div></div></div>`;
+  return `<div class="message-row ${mine ? 'mine' : 'theirs'} ${grouped ? 'grouped' : ''}" data-message-id="${esc(message.id)}">${avatarCell}<div class="message-col">${showName ? `<small class="sender-name">${esc(nameOf(message.senderId, message.senderName || 'Member'))}</small>` : ''}<div class="message-bubble ${media && !hasText ? 'media-only' : ''}">${message.reply ? `<span class="message-reply">${icon('reply')}${esc(message.reply)}</span>` : ''}${hasText ? `<span class="message-text">${body}</span>` : ''}${media}${pulse}<span class="message-meta">${esc(time)}${message.editedAt ? ' · edited' : ''}${mine && typeof tickMarkup === 'function' ? tickMarkup(message, chat) : ''}</span></div>${typeof reactionsMarkup === 'function' ? reactionsMarkup(message) : ''}<div class="message-actions"><button type="button" data-action="react-pick" data-id="${esc(message.id)}" title="React">${icon('smile')}</button><button type="button" data-action="reply-message" data-id="${esc(message.id)}" title="Reply">${icon('reply')}</button><button type="button" data-action="copy-message" data-id="${esc(message.id)}" title="Copy">${icon('copy')}</button><button type="button" data-action="save-message" data-id="${esc(message.id)}" title="Save">${icon('star')}</button>${mine && !media && kind !== 'poll' && kind !== 'todo' ? `<button type="button" data-action="edit-message" data-id="${esc(message.id)}" title="Edit">${icon('edit')}</button>` : ''}${window.ChatterExtras?.canDelete(message, chat) ? `<button type="button" data-action="delete-message" data-id="${esc(message.id)}" title="Delete" aria-label="Delete message">${icon('trash')}</button>` : ''}</div></div></div>`;
 }
 
 function drawChatHeader(chat) {
@@ -429,11 +429,13 @@ function drawMessages(stick = true) {
   $('#messageStream').innerHTML = html || '<div class="message-empty"><span>👋</span><p>This is the beginning of something good.<br>Say hello!</p></div>';
   if (stick || nearBottom) area.scrollTop = area.scrollHeight;
   restoreInput?.();
+  window.ChatterExtras?.afterDraw(chat);
 }
 
 function showChat(id) {
   const chat = getChat(id);
   if (!chat) return;
+  if (selectedId !== chat.id) window.ChatterExtras?.closeSearch();
   selectedId = chat.id;
   markRead(chat);
   $('#activeChat').classList.remove('hidden');
@@ -458,6 +460,7 @@ function hideChat() {
   if (typeof chatTimeStop === 'function') chatTimeStop();
   if (typeof metaStop === 'function') metaStop();
   selectedId = null;
+  window.ChatterExtras?.closeSearch();
   $('#conversationPanel').classList.remove('chat-open');
   $('#appShell').classList.remove('chat-active');
   $('#activeChat').classList.add('hidden');
@@ -489,6 +492,7 @@ function listenToMessages(chat) {
       const last = target.messages[target.messages.length - 1];
       if (last && last.senderId !== ME() && !snapshot.metadata.fromCache && document.hidden === false && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id) && target._loaded) chime();
       const firstLoad = !target._loaded;
+      if (!firstLoad && last && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id)) window.ChatterExtras?.celebrate(last);
       target._loaded = true;
       markRead(target);
       if (last && last.senderId !== ME() && typeof metaMarkRead === 'function') metaMarkRead();

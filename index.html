@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="chatterx.css" />
+  <link rel="stylesheet" href="polish.css" />
 </head>
 <body>
   <!-- Icon sprite -->
@@ -117,13 +118,16 @@
               <button class="chat-person" type="button" data-action="chat-profile">
                 <span id="chatAvatar"></span>
                 <span class="chat-person-copy"><strong id="chatTitle">Chat</strong><small id="chatSubtitle"></small></span>
+                <span id="chatStreak"></span>
               </button>
               <div class="chat-header-actions">
+                <button class="icon-button flat" title="Search in chat" aria-label="Search in chat" data-action="search-chat"><svg class="ic"><use href="#i-search"/></svg></button>
                 <button class="icon-button flat" title="Voice call" aria-label="Voice call" data-action="call"><svg class="ic"><use href="#i-phone"/></svg></button>
                 <button class="icon-button flat" title="Video call" aria-label="Video call" data-action="video-call"><svg class="ic"><use href="#i-video"/></svg></button>
                 <button class="icon-button flat" title="Conversation details" aria-label="Conversation details" data-action="details"><svg class="ic"><use href="#i-more"/></svg></button>
               </div>
             </header>
+            <div class="message-search hidden" id="messageSearch"><svg class="ic"><use href="#i-search"/></svg><input id="messageSearchInput" type="search" placeholder="Search in this chat" autocomplete="off" aria-label="Search in this chat" /><small id="messageSearchCount" aria-live="polite"></small><button type="button" class="icon-button flat mini" data-action="search-chat" aria-label="Close search"><svg class="ic"><use href="#i-x"/></svg></button></div>
             <div class="messages-area" id="messagesArea"><div class="message-stream" id="messageStream"></div></div>
             <div class="composer-wrap">
               <div class="reply-preview hidden" id="replyPreview"><svg class="ic"><use href="#i-reply"/></svg><span>Replying to <strong id="replyToName">friend</strong></span><button type="button" aria-label="Cancel reply" data-action="cancel-reply"><svg class="ic"><use href="#i-x"/></svg></button></div>
@@ -256,6 +260,8 @@
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-star"/></svg></span><div><strong>Saved messages</strong><p>Messages you want to find again.</p></div></div><button class="button-secondary" type="button" data-action="view-saved-messages">View</button></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-bell"/></svg></span><div><strong>Notifications</strong><p id="notificationStatus">Get alerts for messages, calls and requests.</p></div></div><button class="button-secondary" id="enableNotifications" type="button" data-action="enable-notifications">Enable</button></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-phone"/></svg></span><div><strong>Mute call alerts</strong><p>Silence incoming call notifications.</p></div></div><label class="toggle"><input id="muteCallsToggle" type="checkbox"><span></span></label></div>
+          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-speaker"/></svg></span><div><strong>Button sounds</strong><p>A soft chime when you tap. Quiet during calls.</p></div></div><label class="toggle"><input id="soundToggle" type="checkbox" checked aria-label="Button sounds"><span></span></label></div>
+          <div class="settings-card hidden" id="installCard"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-plus"/></svg></span><div><strong>Install ChatterX</strong><p>Open it from your home screen like any app.</p></div></div><button class="button-primary" type="button" data-action="install-app">Install</button></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-moon"/></svg></span><div><strong>Appearance</strong><p>Dark or light.</p></div></div><div class="theme-picker"><button class="theme-option" data-theme="dark" aria-label="Dark theme"><svg class="ic"><use href="#i-moon"/></svg></button><button class="theme-option" data-theme="light" aria-label="Light theme"><svg class="ic"><use href="#i-sun"/></svg></button></div></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-globe"/></svg></span><div><strong>Public profile</strong><p>Show up in Discover and share Moments with everyone. When off, only friends see your Moments.</p></div></div><label class="toggle"><input id="publicToggle" type="checkbox" checked><span></span></label></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-logout"/></svg></span><div><strong>Account</strong><p>Sign out of ChatterX on this device.</p></div></div><button class="button-secondary" data-action="signout">Sign out</button></div>
@@ -330,6 +336,8 @@
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
   <script src="media-config.js" defer></script>
   <script src="calls.js" defer></script>
+  <script src="sounds.js" defer></script>
+  <script src="extras.js" defer></script>
   <script src="app.js" defer></script>
   <script src="social.js" defer></script>
   <script src="features.js" defer></script>
