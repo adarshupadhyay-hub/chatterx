@@ -56,6 +56,7 @@
       <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
       <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
       <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+      <symbol id="i-bot" viewBox="0 0 24 24"><rect x="4" y="8" width="16" height="12" rx="4"/><path d="M12 8V4M2 13v2M22 13v2"/><circle cx="12" cy="3" r="1"/><path d="M9 13v1M15 13v1M9.5 17h5"/></symbol>
       <symbol id="i-sparkles" viewBox="0 0 24 24"><path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2Z"/><path d="M19 3v4M17 5h4"/></symbol>
       <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 15-6.7L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15 6.7L3 16"/><path d="M8 16H3v5"/></symbol>
       <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
@@ -78,6 +79,7 @@
         <button class="nav-item" data-view="capsules"><svg class="ic"><use href="#i-capsule"/></svg><span>Capsules</span></button>
         <button class="nav-item" data-view="orbit"><svg class="ic ic-planet"><use href="#i-planet"/></svg><span>Orbit</span></button>
       </nav>
+      <button type="button" class="bot-orb bot-side" data-action="bot-open" aria-label="Open Chatterbot" title="Chatterbot"><svg class="ic"><use href="#i-bot"/></svg></button>
       <div class="sidebar-spacer"></div>
       <button class="profile-mini" data-view="profile"><span id="sidebarAvatar"></span><span class="profile-mini-copy"><strong id="sidebarName">You</strong><small>View profile</small></span></button>
     </aside>
@@ -103,6 +105,7 @@
             <button class="filter-chip" data-filter="groups">Groups</button>
           </div>
           <div class="conversation-list" id="conversationList" aria-label="Conversations"></div>
+          <button type="button" class="bot-orb bot-float" data-action="bot-open" aria-label="Open Chatterbot"><svg class="ic"><use href="#i-bot"/></svg></button>
         </div>
 
         <section class="conversation-panel" id="conversationPanel" aria-label="Conversation">
@@ -143,8 +146,8 @@
               <div class="suggest-row hidden" id="suggestRow" aria-live="polite"></div>
               <form id="messageForm" class="message-composer">
                 <button type="button" class="composer-tool" aria-label="More options" aria-expanded="false" data-action="composer-menu"><svg class="ic"><use href="#i-plus"/></svg></button>
+                <button type="button" class="composer-tool composer-bot" title="Chatterbot" aria-label="Chatterbot" data-action="chatbot-menu"><svg class="ic"><use href="#i-bot"/></svg></button>
                 <textarea id="messageInput" rows="1" placeholder="Write a message…" autocomplete="off" maxlength="2000" enterkeyhint="send"></textarea>
-                <button type="button" class="composer-tool" title="Suggest replies" aria-label="Suggest replies" data-action="suggest-replies"><svg class="ic"><use href="#i-sparkles"/></svg></button>
                 <button type="button" class="composer-tool" aria-label="Emoji" data-action="emoji-panel"><svg class="ic"><use href="#i-smile"/></svg></button>
                 <button class="send-button" type="submit" aria-label="Send message"><svg class="ic"><use href="#i-send"/></svg></button>
               </form>
@@ -261,6 +264,7 @@
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-bell"/></svg></span><div><strong>Notifications</strong><p id="notificationStatus">Get alerts for messages, calls and requests.</p></div></div><button class="button-secondary" id="enableNotifications" type="button" data-action="enable-notifications">Enable</button></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-phone"/></svg></span><div><strong>Mute call alerts</strong><p>Silence incoming call notifications.</p></div></div><label class="toggle"><input id="muteCallsToggle" type="checkbox"><span></span></label></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-speaker"/></svg></span><div><strong>Button sounds</strong><p>A soft chime when you tap. Quiet during calls.</p></div></div><label class="toggle"><input id="soundToggle" type="checkbox" checked aria-label="Button sounds"><span></span></label></div>
+          <div class="settings-card" id="wakeCard"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-bot"/></svg></span><div><strong>“Hey chatbot”</strong><p>Wake Chatterbot by voice while the app is open. Your browser may send what it hears to Google to turn it into text.</p></div></div><label class="toggle"><input id="wakeToggle" type="checkbox" aria-label="Wake Chatterbot by voice"><span></span></label></div>
           <div class="settings-card hidden" id="installCard"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-plus"/></svg></span><div><strong>Install ChatterX</strong><p>Open it from your home screen like any app.</p></div></div><button class="button-primary" type="button" data-action="install-app">Install</button></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-moon"/></svg></span><div><strong>Appearance</strong><p>Dark or light.</p></div></div><div class="theme-picker"><button class="theme-option" data-theme="dark" aria-label="Dark theme"><svg class="ic"><use href="#i-moon"/></svg></button><button class="theme-option" data-theme="light" aria-label="Light theme"><svg class="ic"><use href="#i-sun"/></svg></button></div></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-globe"/></svg></span><div><strong>Public profile</strong><p>Show up in Discover and share Moments with everyone. When off, only friends see your Moments.</p></div></div><label class="toggle"><input id="publicToggle" type="checkbox" checked><span></span></label></div>
@@ -318,6 +322,35 @@
     </div>
   </section>
 
+  <dialog class="bot-drawer" id="botDrawer" aria-label="Chatterbot tools">
+    <header class="bot-head"><span class="bot-orb small"><svg class="ic"><use href="#i-bot"/></svg></span><strong>Chatterbot</strong><button type="button" class="icon-button flat" data-action="bot-drawer-close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
+    <div id="botMenu">
+      <button type="button" class="person-row" data-action="suggest-replies"><span class="cm-ic"><svg class="ic"><use href="#i-sparkles"/></svg></span><span><strong>Suggest a reply</strong><small>Three ideas for what to send</small></span></button>
+      <div class="bot-translate"><button type="button" class="person-row" data-action="bot-translate"><span class="cm-ic"><svg class="ic"><use href="#i-globe"/></svg></span><span><strong>Translate</strong><small>Your message, or their last one</small></span></button><select id="botLanguage" class="dialog-input" aria-label="Translate into"><option>English</option><option>Hindi</option><option>Bengali</option><option>Marathi</option><option>Tamil</option><option>Telugu</option><option>Gujarati</option><option>Kannada</option><option>Malayalam</option><option>Punjabi</option><option>Urdu</option><option>Spanish</option><option>French</option><option>German</option><option>Japanese</option><option>Arabic</option></select></div>
+      <button type="button" class="person-row" data-action="bot-improve"><span class="cm-ic"><svg class="ic"><use href="#i-edit"/></svg></span><span><strong>Improve my message</strong><small>Clearer and friendlier</small></span></button>
+      <button type="button" class="person-row" data-action="bot-summarize"><span class="cm-ic"><svg class="ic"><use href="#i-list"/></svg></span><span><strong>Summarise chat</strong><small>Catch up quickly</small></span></button>
+      <button type="button" class="person-row" data-action="bot-open"><span class="cm-ic"><svg class="ic"><use href="#i-bot"/></svg></span><span><strong>Ask anything</strong><small>Type or talk</small></span></button>
+      <p class="small-muted">Only what a tool needs is sent to the AI, and only when you tap it.</p>
+    </div>
+    <div id="botResult" class="hidden">
+      <button type="button" class="text-button" data-action="bot-back"><svg class="ic"><use href="#i-back"/></svg>All tools</button>
+      <p class="small-muted" id="botSource"></p>
+      <p class="bot-msg assistant" id="botAnswer" aria-live="polite"></p>
+      <div class="dialog-actions"><button type="button" class="button-primary" id="botUse" data-action="bot-use">Put in message box</button><button type="button" class="button-secondary" id="botCopy" data-action="bot-copy">Copy</button></div>
+    </div>
+  </dialog>
+
+  <dialog class="bot-dialog" id="botDialog" aria-label="Chatterbot" data-state="idle">
+    <header class="bot-head"><strong>Chatterbot</strong><button type="button" class="icon-button flat" data-action="bot-close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
+    <div class="bot-stage"><span class="bot-orb big"><svg class="ic"><use href="#i-bot"/></svg></span><p id="botStatus" aria-live="polite">Ask me anything</p></div>
+    <div class="bot-log" id="botLog" aria-live="polite"></div>
+    <form class="message-composer" id="botForm">
+      <button type="button" class="composer-tool" data-action="bot-mic" aria-label="Talk"><svg class="ic"><use href="#i-mic"/></svg></button>
+      <textarea id="botInput" rows="1" maxlength="2000" placeholder="Ask Chatterbot…" aria-label="Ask Chatterbot" enterkeyhint="send"></textarea>
+      <button class="send-button" type="submit" aria-label="Send question"><svg class="ic"><use href="#i-send"/></svg></button>
+    </form>
+  </dialog>
+
   <dialog class="app-dialog" id="appDialog">
     <form method="dialog" id="dialogForm" onsubmit="return false">
       <button type="button" class="dialog-close" aria-label="Close" data-action="dialog-back"><svg class="ic"><use href="#i-x"/></svg></button>
@@ -343,5 +376,6 @@
   <script src="features.js" defer></script>
   <script src="capsule.js" defer></script>
   <script src="suggest.js" defer></script>
+  <script src="chatbot.js" defer></script>
 </body>
 </html>

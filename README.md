@@ -79,9 +79,13 @@ python3 -m http.server 8000
 
 Open <http://localhost:8000>.
 
+## Chatterbot (optional)
+
+A round robot button opens Chatterbot for any question, by typing or talking. Inside a chat, the robot button beside + opens tools: suggest a reply, translate, improve your message and summarise the chat. Turn on **“Hey chatbot”** in Profile to wake it by voice while the app is open. It uses the same `GROQ_API_KEY` as reply suggestions.
+
 ## AI reply suggestions (optional)
 
-Tap the ✨ button beside the message box to get three suggested replies. Only then are the last 10 text messages of that chat sent to Groq. Nothing is sent automatically.
+Tap the robot button beside the + button, then **Suggest a reply**, to get three suggested replies. Only then are the last 10 text messages of that chat sent to Groq. Nothing is sent automatically.
 
 1. Create a free API key at [console.groq.com](https://console.groq.com/). In **Data Controls**, turn on **Zero Data Retention**.
 2. In [Vercel](https://vercel.com/), import this GitHub repo as a new project.

@@ -1305,7 +1305,7 @@ function initEvents() {
       switchView('chats');
       $('#chatSearch')?.focus();
     }
-    if (event.key === 'Escape' && !$('#appDialog')?.open && selectedId) closeChat();
+    if (event.key === 'Escape' && !document.querySelector('dialog[open]') && selectedId) closeChat();
   });
 }
 

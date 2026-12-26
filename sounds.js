@@ -27,7 +27,7 @@
     'add-friend', 'accept-friend', 'decline-friend', 'poll-vote', 'todo-toggle', 'orbit-chat', 'orbit-close',
     'call-mute', 'call-speaker', 'call-camera', 'call-flip', 'call-share', 'call-mini', 'toggle-pin', 'chat-look',
     'filter-all', 'filter-unread', 'filter-groups', 'theme-dark', 'theme-light', 'enable-notifications', 'install-app',
-    'copy-id', 'open-chat'
+    'copy-id', 'open-chat', 'chatbot-menu', 'bot-open', 'bot-mic', 'bot-close', 'bot-translate', 'bot-improve', 'bot-summarize', 'bot-use'
   ];
   const KNOWN = [...Object.keys(SPECIAL), ...ORDINARY];
 

@@ -81,3 +81,43 @@ button:not(:disabled):not(.planet):active { transform: scale(.91); transition-du
   .chat-header .icon-button { width: 36px; height: 40px; }
   .chat-person { gap: 8px; }
 }
+
+/* Chatterbot */
+.bot-orb { display: grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 50%; color: #fff; background: radial-gradient(circle at 32% 28%, #b9f6ff, #6d5cff 45%, #3b1f9e 100%); box-shadow: 0 0 0 4px rgba(124, 92, 255, .18), 0 0 24px 6px rgba(124, 92, 255, .55); animation: glow 2.6s ease-in-out infinite; }
+.bot-orb .ic { width: 28px; height: 28px; }
+.bot-orb.small { width: 36px; height: 36px; } .bot-orb.small .ic { width: 20px; height: 20px; }
+.bot-orb.big { width: 96px; height: 96px; } .bot-orb.big .ic { width: 46px; height: 46px; }
+.bot-side { align-self: center; margin-top: 18px; }
+.chat-list-panel { position: relative; }
+.bot-float { position: absolute; right: 18px; bottom: calc(var(--nav-h) + 24px + env(safe-area-inset-bottom)); z-index: 5; }
+@media (max-width: 899px) { .conversation-list { padding-bottom: calc(var(--nav-h) + 96px + env(safe-area-inset-bottom)); } }
+@media (min-width: 900px) { .bot-float { display: none; } }
+.composer-bot { color: var(--primary); }
+@keyframes glow { 50% { box-shadow: 0 0 0 9px rgba(124, 92, 255, .08), 0 0 36px 12px rgba(56, 189, 248, .45); } }
+
+.bot-drawer, .bot-dialog { padding: 0; border: 1px solid var(--line); background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.bot-drawer::backdrop, .bot-dialog::backdrop { background: rgba(3, 6, 20, .55); backdrop-filter: blur(4px); }
+.bot-drawer { margin: 0 auto 0 0; width: min(320px, 86vw); height: 100dvh; max-height: 100dvh; border-radius: 0 26px 26px 0; overflow-y: auto; }
+.bot-drawer[open] { animation: slide-in .25s ease-out; }
+@keyframes slide-in { from { transform: translateX(-100%); } }
+.bot-head { display: flex; align-items: center; gap: 12px; padding: max(14px, env(safe-area-inset-top)) 12px 10px 16px; }
+.bot-head strong { flex: 1; font-family: var(--font-h); font-size: 18px; }
+#botMenu, #botResult { display: grid; gap: 4px; padding: 4px 12px 20px; align-content: start; }
+#botMenu > p { padding: 10px; }
+.bot-translate select { margin: 0 10px 6px 62px; width: calc(100% - 72px); padding: 8px 12px; }
+.bot-msg { max-width: 100%; margin: 0; padding: 10px 14px; border-radius: 18px; background: var(--surface-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.bot-msg.user { justify-self: end; background: var(--grad); color: #fff; }
+.bot-msg.problem { color: var(--danger); }
+.bot-dialog { width: min(460px, 100vw); height: min(720px, 100dvh); max-width: 100vw; max-height: 100dvh; border-radius: 28px; }
+.bot-dialog[open] { display: flex; flex-direction: column; animation: pop .22s ease-out; }
+@media (max-width: 899px) { .bot-dialog { height: 100dvh; border-radius: 0; border: 0; } }
+.bot-stage { display: grid; justify-items: center; gap: 14px; padding: 18px 12px; color: var(--muted); }
+.bot-dialog[data-state="listening"] .bot-orb.big { animation-duration: .8s; transform: scale(1.1); }
+.bot-dialog[data-state="thinking"] .bot-orb.big { animation-duration: 1s; filter: hue-rotate(70deg); }
+.bot-dialog[data-state="speaking"] .bot-orb.big { animation: glow .7s ease-in-out infinite, talk .5s ease-in-out infinite alternate; }
+@keyframes talk { to { transform: scale(1.12); } }
+.bot-log { flex: 1; min-height: 0; overflow-y: auto; display: grid; gap: 8px; align-content: start; padding: 0 14px 10px; }
+.bot-log .bot-msg { justify-self: start; max-width: 88%; } .bot-log .bot-msg.user { justify-self: end; }
+.bot-dialog .message-composer { margin: 0 10px calc(10px + env(safe-area-inset-bottom)); }
+#botMenu .person-row > .cm-ic { flex: none; display: grid; }
+.bot-translate .person-row { padding-bottom: 6px; }
