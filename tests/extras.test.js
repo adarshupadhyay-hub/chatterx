@@ -53,3 +53,11 @@ test('chat search matches text, polls and lists', () => {
   assert.deepEqual(X.matchMessages(messages, 'lunch'), ['1', '2', '3']);
   assert.deepEqual(X.matchMessages(messages, '  '), []);
 });
+
+test('streak history keeps moving after it is full', () => {
+  const old = Array.from({ length: 400 }, (_, i) => new Date(2025, 0, 1 + i, 12).toLocaleDateString('en-CA'));
+  const merged = X.mergeDays(old, ['2026-12-25']);
+  assert.equal(merged.length, 400);
+  assert.ok(merged.includes('2026-12-25'));
+  assert.equal(X.mergeDays(merged, ['2026-12-25']), null, 'nothing new to save');
+});

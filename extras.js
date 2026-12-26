@@ -19,6 +19,11 @@
     while (set.has(dayKey(day))) { count++; day = dayBefore(day); }
     return count;
   }
+  // Returns the new history, or null when there is nothing to save.
+  function mergeDays(before, found) {
+    const merged = [...new Set([...before, ...found])].sort().slice(-400);
+    return merged.join() === before.join() ? null : merged;
+  }
   function effectFor(text) {
     const value = String(text || '').toLowerCase();
     if (/happy\s*(birthday|bday|b'day)/.test(value)) return '🎂';
@@ -36,7 +41,7 @@
     }).map(message => message.id);
   }
 
-  const api = { chatDays, streakOf, effectFor, isReplySwipe, matchMessages };
+  const api = { chatDays, mergeDays, streakOf, effectFor, isReplySwipe, matchMessages };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof document === 'undefined') return;
 
@@ -50,10 +55,9 @@
   function updateStreak(chat) {
     if (chat.group) return;
     state.streakDays = state.streakDays || {};
-    const before = state.streakDays[chat.id] || [];
     // Keep earlier days too: only the latest messages are loaded.
-    const merged = [...new Set([...before, ...chatDays(chat.messages, ME())])].sort().slice(-400);
-    if (merged.length === before.length) return;
+    const merged = mergeDays(state.streakDays[chat.id] || [], chatDays(chat.messages, ME()));
+    if (!merged) return;
     state.streakDays[chat.id] = merged;
     save(); drawChats();
   }
@@ -174,6 +178,10 @@
   document.addEventListener('DOMContentLoaded', () => {
     wireSwipe();
     find('#messageSearchInput').addEventListener('input', applySearch);
-    find('#messageSearchInput').addEventListener('keydown', event => { if (event.key === 'Escape') api.closeSearch(); });
+    find('#messageSearchInput').addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault(); event.stopPropagation(); // or the chat closes too
+      api.closeSearch();
+    });
   });
 })();

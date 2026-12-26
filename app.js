@@ -427,9 +427,9 @@ function drawMessages(stick = true) {
   });
   if (html && typeof typingMarkup === 'function') html += typingMarkup(chat);
   $('#messageStream').innerHTML = html || '<div class="message-empty"><span>👋</span><p>This is the beginning of something good.<br>Say hello!</p></div>';
-  if (stick || nearBottom) area.scrollTop = area.scrollHeight;
-  restoreInput?.();
   window.ChatterExtras?.afterDraw(chat);
+  if ((stick || nearBottom) && !area.querySelector('.searching')) area.scrollTop = area.scrollHeight;
+  restoreInput?.();
 }
 
 function showChat(id) {
@@ -483,6 +483,7 @@ function closeChat() {
 
 function listenToMessages(chat) {
   const id = chat.id;
+  let initial = true; // the first snapshot of each listener is history, not news
   chatStop = db.collection('chats').doc(chat.firestoreId).collection('messages').orderBy('createdAt').limitToLast(200).onSnapshot(snapshot => {
     const target = getChat(id);
     if (!target) return;
@@ -492,7 +493,8 @@ function listenToMessages(chat) {
       const last = target.messages[target.messages.length - 1];
       if (last && last.senderId !== ME() && !snapshot.metadata.fromCache && document.hidden === false && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id) && target._loaded) chime();
       const firstLoad = !target._loaded;
-      if (!firstLoad && last && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id)) window.ChatterExtras?.celebrate(last);
+      if (!initial && last && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id)) window.ChatterExtras?.celebrate(last);
+      initial = false;
       target._loaded = true;
       markRead(target);
       if (last && last.senderId !== ME() && typeof metaMarkRead === 'function') metaMarkRead();

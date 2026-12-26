@@ -4,6 +4,7 @@
   --line: rgba(178, 170, 255, .14); --bubble-in: #20244d;
   --mint: #3ddc97; --coral: #ff6b9d; --amber: #ffc15e;
   --spring: cubic-bezier(.34, 1.56, .64, 1);
+  --bubble-out: linear-gradient(180deg, #8a4dff 0%, #6d5cff 45%, #2f7cf0 100%) fixed;
 }
 :root[data-theme="light"] {
   --bg: #f4f3ff; --bg-2: #fbfaff; --surface: #ffffff; --surface-2: #efedff; --surface-3: #e3e0fb;
@@ -22,7 +23,7 @@ button:not(:disabled):not(.planet):active { transform: scale(.91); transition-du
 
 /* The signature: your bubbles are windows onto one gradient, so colour flows as you scroll. */
 .message-row.mine .message-bubble:not(.media-only) {
-  background: linear-gradient(180deg, #8a4dff 0%, #6d5cff 45%, #2f7cf0 100%) fixed;
+  background: var(--bubble-out);
   box-shadow: 0 6px 18px rgba(90, 80, 255, .28);
 }
 .message-bubble { border-radius: 22px; padding: 10px 15px 8px; }
@@ -57,7 +58,7 @@ button:not(:disabled):not(.planet):active { transform: scale(.91); transition-du
 .message-stream.searching > :not(.search-hit) { display: none; }
 
 /* swipe to reply */
-.message-row[data-message-id] { touch-action: pan-y; position: relative; transition: transform .2s ease-out; }
+.message-row[data-message-id] { touch-action: pan-y pinch-zoom; position: relative; transition: transform .2s ease-out; }
 .message-row.swiping { transition: none; }
 .message-row.swiping::before { content: '↩'; position: absolute; left: -36px; top: 50%; translate: 0 -50%; font-size: 20px; color: var(--muted); }
 .message-row.swipe-ready::before { color: var(--mint); }
