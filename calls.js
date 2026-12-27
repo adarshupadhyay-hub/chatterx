@@ -179,7 +179,7 @@
     pc.onconnectionstatechange = () => {
       if (activeCall !== call || call.peers.get(uid) !== pc) return;
       clearTimeout(call.lost.get(uid));
-      if (pc.connectionState === 'connected') startClock();
+      if (pc.connectionState === 'connected') { startClock(); tuneVideo(); }
       if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed') {
         setStatus(`Reconnecting to ${nameOf(uid)}…`);
         call.lost.set(uid, setTimeout(() => peerGone(uid, `Lost connection to ${nameOf(uid)}`), LOST_MS));
@@ -298,6 +298,7 @@
     call.peers.get(uid)?.close();
     call.peers.delete(uid);
     call.remote.delete(uid);
+    tuneVideo(); // more room for those still here
     tileOf(uid)?.remove();
     const present = [...call.joined].some(id => !call.left.has(id));
     const ringing = call.members.some(id => !call.joined.has(id) && !call.left.has(id)) && Date.now() - call.startedAt < RING_MS;
@@ -306,11 +307,30 @@
   }
 
   /* ---------- starting, answering, ending ---------- */
+  // Ask for HD: left alone, many phones send a small picture that looks blurry full screen.
+  const picture = facing => ({ facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } });
+  // In a group each phone uploads once per person, so every copy has to be smaller.
+  async function tuneVideo() {
+    const call = activeCall;
+    if (!call) return;
+    const people = call.peers.size, sharing = !!call.screen;
+    for (const pc of call.peers.values()) {
+      const sender = videoSlot(pc)?.sender;
+      if (!sender?.getParameters) continue;
+      const settings = sender.getParameters();
+      if (!settings.encodings?.length) continue; // not negotiated yet
+      settings.encodings[0].maxBitrate = sharing ? (people > 1 ? 1200000 : 2500000) : people > 2 ? 600000 : people > 1 ? 1000000 : 2000000;
+      settings.encodings[0].scaleResolutionDownBy = sharing ? 1 : people > 2 ? 2 : people > 1 ? 1.5 : 1;
+      // On a slow network give up a little sharpness and smoothness together; keep shared text readable.
+      settings.degradationPreference = sharing ? 'maintain-resolution' : 'balanced';
+      await sender.setParameters(settings).catch(() => {});
+    }
+  }
   async function openMedia(type) {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('Camera and microphone access require HTTPS and a supported browser.');
     return navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-      video: type === 'video' ? { facingMode: 'user' } : false
+      video: type === 'video' ? picture('user') : false
     });
   }
   async function newCall(details, stream) {
@@ -467,11 +487,12 @@
     const call = activeCall, track = outgoingVideo();
     call.preview = track ? new MediaStream([track]) : null;
     for (const pc of call.peers.values()) await videoSlot(pc)?.sender.replaceTrack(track);
+    await tuneVideo();
     if (activeCall !== call) return;
     drawControls(); drawTile(me().uid); broadcastState();
   }
   async function cameraTrack(facing) {
-    const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing } });
+    const stream = await navigator.mediaDevices.getUserMedia({ video: picture(facing) });
     return stream.getVideoTracks()[0];
   }
   async function toggleCamera() {

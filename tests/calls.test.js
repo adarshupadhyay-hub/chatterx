@@ -8,7 +8,7 @@ const RULE_KINDS = ['offer', 'answer', 'candidate', 'reject', 'leave']; // fires
 
 const settle = async () => { for (let i = 0; i < 60; i++) await new Promise(setImmediate); };
 
-function world(uids, seed) {
+function world(uids, seed, media = {}) {
   const signals = [], listeners = [], calls = {};
   let n = seed, id = 0;
   const random = () => (n = (n * 16807) % 2147483647) / 2147483647;
@@ -47,7 +47,7 @@ function world(uids, seed) {
       constructor() { this.candidates = 0; peers.push(this); }
       addTrack() {}
       addTransceiver() { this.video = true; }
-      getTransceivers() { return [{ receiver: { track: { kind: 'video' } }, sender: { replaceTrack: async () => {} }, direction: 'sendrecv' }]; }
+      getTransceivers() { return [{ receiver: { track: { kind: 'video' } }, sender: media.sender || { replaceTrack: async () => {} }, direction: 'sendrecv' }]; }
       async createOffer() { return { type: 'offer', sdp: uid }; }
       async createAnswer() { return { type: 'answer', sdp: uid }; }
       async setLocalDescription(d) { this.localDescription = d; setImmediate(() => this.onicecandidate({ candidate: { toJSON: () => ({ from: uid }) } })); }
@@ -66,7 +66,7 @@ function world(uids, seed) {
     const context = {
       window, console: { warn() {}, error() {} }, CSS: { escape: s => s },
       document: { querySelector: element, createElement: element, addEventListener: (_t, fn) => { click = fn; } },
-      navigator: { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [] }), getDisplayMedia: async () => ({}) } },
+      navigator: { mediaDevices: { getUserMedia: media.getUserMedia || (async () => ({ getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [] })), getDisplayMedia: async () => ({}) } },
       firebase: { firestore: { FieldValue: { serverTimestamp: () => 0 } } },
       setTimeout: (fn, ms) => { timers.set(++timerId, { fn, ms }); return timerId; }, clearTimeout: key => timers.delete(key),
       setInterval: () => 0, clearInterval() {}, AbortController,
@@ -77,7 +77,8 @@ function world(uids, seed) {
     window.ChatterCalls.init({ database: db, getUser: () => ({ uid, displayName: uid }), notify: m => notes.push(m), logCall: (_chat, text) => logged.push(text),
       getChat: () => ({ cloud: true, firestoreId: 'chat', group: true, name: 'G', members: uids }) });
     const press = action => click({ target: { closest: () => ({ dataset: { callAction: action } }) } });
-    clients[uid] = { start: () => window.ChatterCalls.start('audio'), press,
+    clients[uid] = { start: type => window.ChatterCalls.start(type || 'audio'), press,
+      connect: () => peers.forEach(p => { p.connectionState = 'connected'; p.onconnectionstatechange?.(); }),
       notes, logged, fire: ms => [...timers].filter(([, t]) => t.ms === ms).forEach(([key, t]) => { timers.delete(key); t.fn(); }),
       linked: () => peers.filter(p => !p.closed && p.remoteDescription && p.candidates).map(p => p.other).sort() };
   }
@@ -163,4 +164,21 @@ test('a call that could not be placed leaves no missed-call note', async () => {
   c.calls.blocked = true;
   await c.a.start(); await settle();
   assert.deepEqual(c.a.logged, []);
+});
+
+test('video calls ask the camera for HD and tell the sender how to cope with slow networks', async () => {
+  const asked = [], set = [];
+  const camera = { kind: 'video', stop() {} };
+  const c = world(['a', 'b'], 1, {
+    getUserMedia: async wanted => { asked.push(wanted); return { getTracks: () => [], getAudioTracks: () => [], getVideoTracks: () => [camera] }; },
+    sender: { track: camera, replaceTrack: async () => {}, getParameters: () => ({ encodings: [{}] }), setParameters: async p => set.push(p) }
+  });
+  await c.a.start('video'); await settle(); c.b.press('accept'); await settle();
+  c.a.connect(); c.b.connect(); await settle();
+  assert.equal(asked[0].video.width.ideal, 1280);
+  assert.equal(asked[0].video.height.ideal, 720);
+  assert.ok(set.length >= 2);
+  assert.equal(set.at(-1).degradationPreference, 'balanced');
+  assert.equal(set.at(-1).encodings[0].maxBitrate, 2000000);
+  assert.equal(set.at(-1).encodings[0].scaleResolutionDownBy, 1);
 });
