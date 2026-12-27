@@ -4,7 +4,7 @@ const FIREBASE_WEB_KEY = 'AIzaSyCzrz9vFZCg0tiiNWsRMCn5GRuiumlN9qY'; // public ke
 async function signedIn(token) {
   if (!token) return false;
   const reply = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_WEB_KEY}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: token })
+    method: 'POST', headers: { 'Content-Type': 'application/json', Referer: 'https://chatterx-nine.vercel.app/' }, body: JSON.stringify({ idToken: token })
   });
   return reply.ok && !!(await reply.json()).users?.length;
 }

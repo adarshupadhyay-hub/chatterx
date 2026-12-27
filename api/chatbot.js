@@ -20,7 +20,7 @@ const PROMPTS = {
 async function signedIn(token) {
   if (!token) return false;
   const reply = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_WEB_KEY}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: token })
+    method: 'POST', headers: { 'Content-Type': 'application/json', Referer: 'https://chatterx-nine.vercel.app/' }, body: JSON.stringify({ idToken: token })
   });
   if (!reply.ok) return false;
   return !!(await reply.json()).users?.length;
