@@ -918,8 +918,9 @@ function startAuthentication() {
     } finally { button.disabled = false; }
   });
   if (auth) auth.onAuthStateChanged(user => {
-    if (user && currentUser?.uid !== user.uid) restoreState(user);
+    if (user && currentUser?.uid !== user.uid) { window.ChatterBot?.reset(); restoreState(user); }
     else if (!user) {
+      window.ChatterBot?.reset();
       stopSubscriptions();
       currentUser = null; state = null;
       $('#appShell').classList.add('hidden');

@@ -15,8 +15,10 @@
 
   const find = selector => document.querySelector(selector);
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const setting = () => { try { return localStorage.getItem('chatterx-wake') === 'on'; } catch { return false; } };
-  let history = [], turn = 0, wake = null, dictation = null;
+  // The wake word choice belongs to one account, not to the whole device.
+  const settingKey = () => 'chatterx-wake-' + (auth?.currentUser?.uid || '');
+  const setting = () => { try { return localStorage.getItem(settingKey()) === 'on'; } catch { return false; } };
+  let history = [], askTurn = 0, toolTurn = 0, pending = false, utterance = null, wake = null, dictation = null;
 
   async function request(body) {
     const reply = await fetch(window.CHATTERX_BOT_URL || '/api/chatbot', {
@@ -40,26 +42,29 @@
     node.scrollIntoView({ block: 'nearest' });
   }
   function speak(content) {
-    if (!window.speechSynthesis) return orb('idle');
-    const speech = new SpeechSynthesisUtterance(content);
-    speech.onend = speech.onerror = () => orb('idle');
+    if (!window.speechSynthesis || micBusy()) return orb('idle');
+    const speech = utterance = new SpeechSynthesisUtterance(content);
+    speech.onend = speech.onerror = () => { if (utterance === speech && find('#botDialog').dataset.state === 'speaking') orb('idle'); };
     orb('speaking');
     speechSynthesis.cancel(); speechSynthesis.speak(speech);
   }
   async function ask(question, byVoice) {
     question = String(question || '').trim();
-    if (!question) return;
-    const mine = ++turn;
+    if (!question || pending) return false;
+    pending = true;
+    const mine = ++askTurn;
     bubble('user', question);
     orb('thinking');
     try {
       const answer = await request({ mode: 'ask', text: question, history });
-      if (mine !== turn) return;
+      if (mine !== askTurn) return;
+      pending = false;
       history = [...history, { role: 'user', text: question }, { role: 'assistant', text: answer }].slice(-6);
       bubble('assistant', answer);
       if (byVoice) speak(answer); else orb('idle');
     } catch (error) {
-      if (mine !== turn) return;
+      if (mine !== askTurn) return;
+      pending = false;
       bubble('problem', problem(error));
       orb('idle');
     }
@@ -73,6 +78,7 @@
   function listen() {
     if (!Recognition) return bubble('problem', 'Voice is not supported in this browser. Type your question instead.');
     if (dictation) return dictation.stop();
+    if (micBusy()) return bubble('problem', 'The microphone is busy with a call or recording. Type your question instead.');
     stopWake();
     window.speechSynthesis?.cancel();
     const recognition = dictation = new Recognition();
@@ -84,13 +90,24 @@
     recognition.start();
   }
   function closed() {
-    turn++;
+    askTurn++; pending = false;
     dictation?.abort(); dictation = null;
+    utterance = null;
     window.speechSynthesis?.cancel();
+  }
+  const closeAll = () => ['#botDialog', '#botDrawer'].forEach(id => { if (find(id).open) find(id).close(); });
+  // Signing out or switching account: forget everything said to the bot.
+  function reset() {
+    closeAll(); closed(); toolTurn++; stopWake();
+    history = [];
+    find('#botLog').replaceChildren();
+    ['#botAnswer', '#botSource'].forEach(id => { find(id).textContent = ''; });
+    ['#botInput'].forEach(id => { find(id).value = ''; });
+    find('#wakeToggle').checked = setting();
   }
 
   /* ----- "hey chatbot" ----- */
-  const micBusy = () => !!document.querySelector('#callOverlay:not(.hidden)') || window.activeVoiceRecorder?.state === 'recording';
+  const micBusy = () => !!document.querySelector('#callOverlay:not(.hidden)') || window.activeVoiceRecorder?.state === 'recording' || window.capsuleRecorder?.state === 'recording';
   const shouldWake = () => !!Recognition && setting() && !document.hidden && !dictation && !micBusy() && !!auth?.currentUser && !find('#botDialog').open;
   function stopWake() { const old = wake; wake = null; old?.abort(); }
   function syncWake() {
@@ -117,7 +134,7 @@
     try { recognition.start(); } catch { wake = null; }
   }
   function setWake(on) {
-    try { localStorage.setItem('chatterx-wake', on ? 'on' : 'off'); } catch {}
+    try { localStorage.setItem(settingKey(), on ? 'on' : 'off'); } catch {}
     find('#wakeToggle').checked = on;
     syncWake();
   }
@@ -141,13 +158,13 @@
       if (!body.messages.length) return toolResult('There is nothing to summarise yet.');
       find('#botSource').textContent = 'The latest messages in this chat';
     }
-    const mine = ++turn;
+    const mine = ++toolTurn;
     toolResult('Working…', false, false);
     try {
       const answer = await request(body);
-      if (mine === turn) toolResult(answer, mode !== 'summarize', true);
+      if (mine === toolTurn) toolResult(answer, mode !== 'summarize', true);
     } catch (error) {
-      if (mine === turn) toolResult(problem(error), false, false);
+      if (mine === toolTurn) toolResult(problem(error), false, false);
     }
   }
   function toolResult(content, usable = false, copyable = false) {
@@ -170,7 +187,7 @@
     'bot-mic': listen,
     'bot-close': () => find('#botDialog').close(),
     'bot-drawer-close': () => find('#botDrawer').close(),
-    'bot-back': () => { turn++; find('#botSource').textContent = ''; view('botMenu'); },
+    'bot-back': () => { toolTurn++; find('#botSource').textContent = ''; view('botMenu'); },
     'bot-translate': () => runTool('translate'),
     'bot-improve': () => runTool('improve'),
     'bot-summarize': () => runTool('summarize'),
@@ -190,11 +207,24 @@
     find('#botForm').addEventListener('submit', event => {
       event.preventDefault();
       const input = find('#botInput');
+      if (pending) return; // keep the text until the first answer arrives
       ask(input.value, false);
       input.value = '';
     });
+    find('#botInput').addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      find('#botForm').requestSubmit();
+    });
     find('#botDialog').addEventListener('close', closed);
-    find('#botDrawer').addEventListener('close', () => { turn++; });
+    find('#botDrawer').addEventListener('close', () => { toolTurn++; });
+    // A ringing call must never sit behind a bot window.
+    const overlay = find('#callOverlay');
+    new MutationObserver(() => {
+      if (overlay.classList.contains('hidden') || overlay.classList.contains('mini')) return;
+      stopWake(); closeAll();
+    }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
+    window.ChatterBot = { reset };
     const toggle = find('#wakeToggle');
     if (!Recognition) return find('#wakeCard').classList.add('hidden');
     toggle.checked = setting();

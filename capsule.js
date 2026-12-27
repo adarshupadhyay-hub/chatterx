@@ -113,7 +113,7 @@
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       chunks = [];
-      recorder = new MediaRecorder(stream);
+      recorder = window.capsuleRecorder = new MediaRecorder(stream); // Chatterbot stays off the mic meanwhile
       recorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data); };
       recorder.onstop = () => {
         stream?.getTracks().forEach(track => track.stop());
