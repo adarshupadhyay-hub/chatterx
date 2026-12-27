@@ -1,0 +1,28 @@
+/* Moving backgrounds. Each canvas sits above its page colour and behind everything on the page. */
+.bg-scene { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: -1; pointer-events: none; }
+.main-area { z-index: 0; }
+.conversation-panel, .auth-screen, .bot-dialog, .bot-drawer { isolation: isolate; }
+.auth-screen > .bg-scene, .bot-drawer > .bg-scene { position: fixed; }
+.bot-drawer > .bg-scene { width: min(320px, 86vw); height: 100dvh; }
+.secondary-view, .view-chats { background: transparent; }
+
+/* Chatterbot: a snowy night, whatever the app theme is. */
+.bot-dialog, .bot-drawer {
+  --surface: #16214a; --surface-2: rgba(150, 180, 255, .14); --surface-3: rgba(150, 180, 255, .24);
+  --line: rgba(190, 215, 255, .2); --text: #eef4ff; --muted: #a9bbe0;
+  color: var(--text); background: linear-gradient(180deg, #070d26 0%, #142257 55%, #2b3f7e 100%);
+}
+.bot-head strong { letter-spacing: .01em; text-shadow: 0 0 18px rgba(160, 205, 255, .7); }
+.bot-stage { padding-top: 6px; }
+.bot-dialog .bot-orb.big { box-shadow: 0 0 0 10px rgba(150, 200, 255, .1), 0 0 0 22px rgba(150, 200, 255, .05), 0 0 55px rgba(130, 190, 255, .65); }
+#botStatus { margin: 8px 0 0; font-family: var(--font-h); font-size: 17px; color: #dbe8ff; }
+.bot-dialog .bot-msg, .bot-drawer .bot-msg, .bot-drawer .person-row {
+  border: 1px solid var(--line); background: rgba(120, 150, 240, .14); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+}
+.bot-drawer .person-row { width: calc(100% - 16px); margin: 0 8px 8px; border-radius: 18px; }
+.bot-dialog .bot-msg.user { background: var(--grad); border-color: transparent; }
+.bot-dialog .message-composer { background: rgba(14, 24, 62, .82); border: 1px solid var(--line); }
+.bot-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 0 14px 12px; }
+.bot-chips button { padding: 9px 14px; border-radius: 99px; border: 1px solid var(--line); background: rgba(150, 190, 255, .12); color: var(--text); font-size: 13.5px; }
+/* starter questions only while the chat is empty */
+.bot-log:not(:empty) + .bot-chips { display: none; }

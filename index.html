@@ -14,6 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="chatterx.css" />
   <link rel="stylesheet" href="polish.css" />
+  <link rel="stylesheet" href="scenes.css" />
 </head>
 <body>
   <!-- Icon sprite -->
@@ -344,6 +345,12 @@
     <header class="bot-head"><strong>Chatterbot</strong><button type="button" class="icon-button flat" data-action="bot-close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
     <div class="bot-stage"><span class="bot-orb big"><svg class="ic"><use href="#i-bot"/></svg></span><p id="botStatus" aria-live="polite">Ask me anything</p></div>
     <div class="bot-log" id="botLog" aria-live="polite"></div>
+    <div class="bot-chips">
+      <button type="button" data-action="bot-chip" data-ask="Tell me an interesting fact">Surprise me</button>
+      <button type="button" data-action="bot-chip" data-ask="Give me a fun conversation starter for a friend">Chat starter</button>
+      <button type="button" data-action="bot-chip" data-ask="Help me write a sweet birthday wish">Birthday wish</button>
+      <button type="button" data-action="bot-chip" data-ask="What can I do in ChatterX?">What's in ChatterX?</button>
+    </div>
     <form class="message-composer" id="botForm">
       <button type="button" class="composer-tool" data-action="bot-mic" aria-label="Talk"><svg class="ic"><use href="#i-mic"/></svg></button>
       <textarea id="botInput" rows="1" maxlength="2000" placeholder="Ask Chatterbot…" aria-label="Ask Chatterbot" enterkeyhint="send"></textarea>
@@ -377,5 +384,6 @@
   <script src="capsule.js" defer></script>
   <script src="suggest.js" defer></script>
   <script src="chatbot.js" defer></script>
+  <script src="scenes.js" defer></script>
 </body>
 </html>

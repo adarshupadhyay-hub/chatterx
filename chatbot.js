@@ -59,7 +59,7 @@
       const answer = await request({ mode: 'ask', text: question, history });
       if (mine !== askTurn) return;
       pending = false;
-      history = [...history, { role: 'user', text: question }, { role: 'assistant', text: answer }].slice(-6);
+      history = [...history, { role: 'user', text: question }, { role: 'assistant', text: answer }].slice(-8);
       bubble('assistant', answer);
       if (byVoice) speak(answer); else orb('idle');
     } catch (error) {
@@ -185,6 +185,7 @@
     'chatbot-menu': openDrawer,
     'bot-open': openBot,
     'bot-mic': listen,
+    'bot-chip': event => ask(event.target.closest('[data-ask]').dataset.ask, false),
     'bot-close': () => find('#botDialog').close(),
     'bot-drawer-close': () => find('#botDrawer').close(),
     'bot-back': () => { toolTurn++; find('#botSource').textContent = ''; view('botMenu'); },
@@ -197,7 +198,7 @@
   };
   document.addEventListener('click', event => {
     const action = event.target.closest('[data-action]')?.dataset.action;
-    if (ACTIONS[action]) ACTIONS[action]();
+    if (ACTIONS[action]) ACTIONS[action](event);
     // the call and voice note buttons need the microphone straight away
     if (['call', 'video-call', 'voice-postcard'].includes(action) || event.target.closest('[data-call-action="accept"]')) stopWake();
     if (event.target === find('#botDrawer')) find('#botDrawer').close();

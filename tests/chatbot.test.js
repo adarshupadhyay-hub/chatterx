@@ -30,7 +30,7 @@ test('answers, keeping only recent history with safe roles', async () => {
   const r = await call({ mode: 'ask', text: 'x'.repeat(5000), history });
   assert.deepEqual(r.body, { answer: 'Hi there' });
   assert.equal(sent.messages.filter(m => m.role === 'system').length, 1);
-  assert.equal(sent.messages.length, 1 + 6 + 1);
+  assert.equal(sent.messages.length, 1 + 8 + 1);
   assert.equal(sent.messages.at(-1).content.length, 2000);
 });
 test('translate, improve and summarise each have their own instructions', async () => {
