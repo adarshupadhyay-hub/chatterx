@@ -10,7 +10,40 @@
     const last = [...(messages || [])].reverse().find(m => m.senderId !== me && (!m.messageKind || m.messageKind === 'text') && m.text?.trim());
     return last ? { text: last.text.trim(), draft: false } : null;
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { afterWake, translateSource };
+  /* Things Chatterbot can do in the app itself. Only a whole, clear command matches; everything else goes to the AI. */
+  const PAGES = { chats: 'chats', 'chat list': 'chats', home: 'chats', moments: 'moments', discover: 'discover', capsules: 'capsules', 'time capsules': 'capsules', orbit: 'orbit', profile: 'profile' };
+  const SCREENS = [
+    ['new-group', /^(?:(?:open|create|make|start) )?(?:a )?new group$|^(?:create|make) (?:a )?group$|^(?:new )?group (?:banao|bana do)$/],
+    ['edit-profile', /^(?:open )?edit (?:my )?profile$|^profile edit (?:karo|kholo)$/],
+    ['new-moment', /^(?:add|post|create|make) (?:a )?(?:new )?moment$|^(?:open )?new moment$|^moment (?:dalo|daalo|lagao)$/],
+    ['new-chat', /^(?:(?:open|start) )?(?:a )?new (?:chat|message)$/]
+  ];
+  const PEOPLE = [
+    ['video', /^video[ -]?call (?:to )?(.+)$/], ['video', /^(.+?) ko video[ -]?call (?:karo|lagao|kar do|laga do)$/],
+    ['call', /^(?:voice |audio )?call (?:to )?(.+)$/], ['call', /^(.+?) ko call (?:karo|lagao|kar do|laga do)$/],
+    ['chat', /^(?:open|show|go to) (?:the |my )?chat (?:with|of) (.+)$/], ['chat', /^open (.+?)(?:'s|’s)? chat$/],
+    ['chat', /^chat with (.+)$/], ['chat', /^(.+?) (?:ki|ka|ke saath) chat (?:kholo|khol do|dikhao|open karo)$/]
+  ];
+  function command(said) {
+    const clean = String(said || '').toLowerCase().trim().replace(/[.!?]+$/, '').replace(/\s+/g, ' ')
+      .replace(/^(?:(?:please|pls|chatterbot|can you|could you) )+/, '').replace(/ (?:please|pls|for me)$/, '');
+    const page = clean.match(/^(?:open|go to|goto|show|show me|take me to|switch to) (?:the |my )?(.+?)(?: page| tab| screen| section)?$/)
+      || clean.match(/^(?:mera |meri )?(.+?)(?: page)? (?:kholo|khol do|dikhao|open karo|(?:pe|par) (?:jao|le chalo))$/);
+    if (page && PAGES[page[1]]) return { do: 'page', page: PAGES[page[1]] };
+    for (const [what, pattern] of SCREENS) if (pattern.test(clean)) return { do: what };
+    for (const [what, pattern] of PEOPLE) {
+      const match = clean.match(pattern);
+      if (match) return { do: what, name: match[1] };
+    }
+    return null;
+  }
+  // A full name wins; otherwise everyone whose first name it is.
+  function findTargets(name, list) {
+    const wanted = String(name || '').toLowerCase().trim();
+    const full = list.filter(item => item.name.toLowerCase() === wanted);
+    return full.length ? full : list.filter(item => item.name.toLowerCase().split(' ')[0] === wanted);
+  }
+  if (typeof module !== 'undefined' && module.exports) module.exports = { afterWake, translateSource, command, findTargets };
   if (typeof document === 'undefined') return;
 
   const find = selector => document.querySelector(selector);
@@ -48,9 +81,63 @@
     orb('speaking');
     speechSynthesis.cancel(); speechSynthesis.speak(speech);
   }
+  /* ----- doing things in the app ----- */
+  const contacts = () => [
+    ...state.people.map(person => ({ uid: person.id, name: person.name || 'Friend' })),
+    ...state.conversations.filter(chat => chat.group).map(chat => ({ id: chat.id, name: chatName(chat) }))
+  ];
+  async function goTo(target, call) {
+    closeAll();
+    if (target.id) { switchView('chats'); openChat(target.id); }
+    else await startDirectChat(target.uid);
+    if (call) window.ChatterCalls?.start(call === 'video' ? 'video' : 'audio');
+  }
+  function choice(label, target, call) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'bot-do';
+    button.textContent = label;
+    button.addEventListener('click', () => goTo(target, call));
+    find('#botLog').append(button);
+    button.scrollIntoView({ block: 'nearest' });
+  }
+  function act(order) {
+    if (order.name) {
+      const found = findTargets(order.name, contacts());
+      if (!found.length) {
+        // Something longer than a name ("call me a poet") is a question for the AI.
+        if (order.name.split(' ').length > 2 || /^(me|us|it)\b/.test(order.name)) return false;
+        bubble('assistant', `I could not find “${order.name}” in your friends or groups.`);
+        return true;
+      }
+      // Calls always wait for a tap, and so does a name that fits more than one friend.
+      if (order.do === 'chat' && found.length === 1) goTo(found[0]);
+      else {
+        bubble('assistant', order.do === 'chat' ? 'Which one?' : 'Tap to start the call.');
+        const verb = { chat: 'Open chat with', call: 'Call', video: 'Video call' }[order.do];
+        found.forEach(target => choice(`${verb} ${target.name}`, target, order.do === 'chat' ? '' : order.do));
+      }
+      return true;
+    }
+    closeAll();
+    if (order.do === 'page') { closeDialog(); switchView(order.page); toast(`Opened ${order.page[0].toUpperCase()}${order.page.slice(1)}.`); }
+    else if (order.do === 'new-group') groupDialog();
+    else if (order.do === 'edit-profile') { switchView('profile'); editProfileDialog(); }
+    else if (order.do === 'new-moment') { switchView('moments'); newMomentDialog(false); }
+    else if (order.do === 'new-chat') newChatDialog();
+    return true;
+  }
+
   async function ask(question, byVoice) {
     question = String(question || '').trim();
     if (!question || pending) return false;
+    const order = command(question);
+    if (order) {
+      bubble('user', question);
+      orb('idle');
+      if (act(order)) return;
+      find('#botLog').lastChild.remove();
+    }
     pending = true;
     const mine = ++askTurn;
     bubble('user', question);
@@ -200,7 +287,7 @@
     const action = event.target.closest('[data-action]')?.dataset.action;
     if (ACTIONS[action]) ACTIONS[action](event);
     // the call and voice note buttons need the microphone straight away
-    if (['call', 'video-call', 'voice-postcard'].includes(action) || event.target.closest('[data-call-action="accept"]')) stopWake();
+    if (['call', 'video-call', 'voice-postcard'].includes(action) || event.target.closest('[data-call-action="accept"], .bot-do')) stopWake();
     if (event.target === find('#botDrawer')) find('#botDrawer').close();
   }, true);
 

@@ -12,7 +12,9 @@ const PROMPTS = {
     'If you are not sure, or it needs live information you do not have, say so instead of guessing. ' +
     'About ChatterX: Messages (text, photos, voice notes, polls, mystery drops), voice and video calls, groups, Moments (short photo and video stories), ' +
     'Discover (find people), Capsules (messages locked until a date), Orbit (your closest friends as planets) and you, Chatterbot. ' +
-    'You cannot see the person\'s chats or do things in the app. Say so if asked.',
+    'The app itself can open pages, a chat or a new group when the person says for example "open discover" or "open chat with <name>", ' +
+    'and shows a call button for "call <name>". If they ask for one of these in other words, tell them the phrase to say. ' +
+    'You cannot see their chats, send messages or delete anything. Say so if asked.',
   improve: 'Rewrite this chat message so it is clear and friendly. Keep its meaning, language and tone. Reply with the message only.' + DATA_RULE,
   summarize: 'Summarise this chat in a few short plain-text lines. Lines start with "Me:" or "Friend:". Mention any plans or questions still open.' + DATA_RULE
 };
