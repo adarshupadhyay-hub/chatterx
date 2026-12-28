@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="polish.css" />
   <link rel="stylesheet" href="scenes.css" />
   <link rel="stylesheet" href="cloud.css" />
+  <link rel="stylesheet" href="taps.css" />
 </head>
 <body>
   <!-- Icon sprite -->
@@ -287,14 +288,18 @@
 
   <section class="auth-screen" id="authScreen" aria-label="Sign in to ChatterX">
     <div class="auth-glow" aria-hidden="true"></div>
+    <button type="button" id="dayNight" aria-label="Switch light or dark"></button>
     <div class="auth-card">
       <a class="brand auth-brand" href="./" aria-label="ChatterX"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32" focusable="false"><path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8"/><path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3"/><circle cx="23.6" cy="8.1" r="2.7"/></svg></span><span>Chatter<span class="brand-accent">X</span></span></a>
+      <div class="auth-tabs" id="authTabs" data-mode="signin"><button type="button" id="tabSignin" aria-pressed="true">Sign in</button><button type="button" id="tabJoin" aria-pressed="false">Join</button></div>
+      <div class="auth-emblem" aria-hidden="true"><svg class="emblem-ring" viewBox="0 0 108 108"><circle cx="54" cy="54" r="48"/></svg><span><svg class="emblem-mark" viewBox="0 0 32 32"><path d="M16 5.7a10.3 10.3 0 1 0 10.1 11.8"/><path d="M16 10.2a5.8 5.8 0 1 0 5.7 6.3"/><circle cx="23.6" cy="8.1" r="2.7"/></svg></span></div>
       <h1 id="authTitle">Welcome back</h1>
       <p class="auth-copy" id="authCopy">Sign in to continue to your conversations.</p>
       <form id="authForm" novalidate>
         <label class="auth-label hidden" id="nameField">Your name<input id="authName" class="dialog-input" type="text" autocomplete="name" maxlength="40" placeholder="Your name"></label>
         <label class="auth-label">Email address<input id="authEmail" class="dialog-input" type="email" autocomplete="email" required placeholder="you@example.com"></label>
-        <label class="auth-label">Password<input id="authPassword" class="dialog-input" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters"></label>
+        <label class="auth-label">Password<input id="authPassword" class="dialog-input" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters"><button type="button" id="peek">Show</button></label>
+        <div class="auth-dots" id="authDots"></div>
         <p class="auth-error" id="authError" role="alert"></p>
         <button class="button-primary auth-submit" id="authSubmit" type="submit">Sign in</button>
       </form>
@@ -380,7 +385,9 @@
   <script src="calls.js" defer></script>
   <script src="sounds.js" defer></script>
   <script src="extras.js" defer></script>
+  <script src="login.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="taps.js" defer></script>
   <script src="social.js" defer></script>
   <script src="features.js" defer></script>
   <script src="capsule.js" defer></script>

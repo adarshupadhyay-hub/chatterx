@@ -1,0 +1,57 @@
+/* Soft sign-in card. Its own two palettes, so it looks right by day and by night. */
+.auth-screen { --soft: #eef1f8; --lift: #ffffff; --shade: rgba(120, 138, 180, .35); background: var(--soft); }
+:root[data-theme="dark"] .auth-screen { --soft: #171a33; --lift: rgba(130, 140, 220, .12); --shade: rgba(0, 0, 0, .55); }
+.auth-screen > .bg-scene { opacity: .35; }
+.auth-glow { display: none; }
+.auth-screen .auth-card { display: flex; flex-direction: column; align-items: center; text-align: center; width: min(380px, 100%); margin-top: 40px; padding: 22px 24px 24px; border: 0; border-radius: 36px; background: var(--soft); box-shadow: -10px -10px 26px var(--lift), 14px 16px 36px var(--shade); }
+.auth-screen .auth-brand { margin: 0 0 14px; }
+.auth-tabs { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: 200px; padding: 4px; border-radius: 99px; box-shadow: inset 3px 3px 7px var(--shade), inset -3px -3px 7px var(--lift); }
+.auth-tabs::before { content: ''; position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 99px; background: var(--soft); box-shadow: 2px 3px 8px var(--shade); transition: transform .35s var(--spring); }
+.auth-tabs[data-mode="join"]::before { transform: translateX(100%); }
+.auth-tabs button { position: relative; padding: 8px 0; font-weight: 700; font-size: 13px; color: var(--muted); }
+.auth-tabs button[aria-pressed="true"] { color: var(--text); }
+.auth-emblem { position: relative; display: grid; place-items: center; width: 108px; height: 108px; margin: 22px 0 16px; border-radius: 50%; box-shadow: inset 4px 4px 10px var(--shade), inset -4px -4px 10px var(--lift); }
+.auth-emblem span { display: grid; place-items: center; width: 70px; height: 70px; border-radius: 50%; background: var(--soft); box-shadow: -4px -4px 10px var(--lift), 5px 6px 14px var(--shade); }
+.auth-emblem .emblem-mark { width: 34px; height: 34px; fill: none; stroke: var(--primary); stroke-width: 2.4; stroke-linecap: round; }
+.auth-emblem .emblem-ring { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke: var(--primary); stroke-width: 3; stroke-linecap: round; transform: rotate(-90deg); }
+.auth-emblem .emblem-ring circle { stroke-dasharray: calc(var(--step, .5) * 302) 302; transition: stroke-dasharray .5s ease; }
+.auth-screen .auth-card h1 { font-size: 26px; }
+.auth-screen .auth-copy { margin: 4px 0 6px; font-size: 13px; }
+.auth-screen #authForm { display: flex; flex-direction: column; align-items: center; width: 100%; }
+.auth-screen .auth-label { position: relative; width: 100%; margin-top: 12px; text-align: left; padding-left: 4px; animation: slide-field .3s ease-out; }
+.auth-screen .auth-label.off, .auth-screen .auth-label.off.hidden { display: none; }
+.auth-screen .auth-label .dialog-input { border: 0; border-radius: 99px; padding: 14px 20px; background: var(--soft); box-shadow: inset 4px 4px 9px var(--shade), inset -4px -4px 9px var(--lift); }
+.auth-screen .auth-label .dialog-input:focus { box-shadow: inset 4px 4px 9px var(--shade), inset -4px -4px 9px var(--lift), 0 0 0 2px var(--primary); }
+#peek { position: absolute; right: 14px; bottom: 13px; font-size: 12px; font-weight: 700; color: var(--primary); }
+#authPassword { padding-right: 64px; }
+.auth-dots { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
+.auth-dots button { width: 6px; height: 6px; border-radius: 99px; background: var(--muted); opacity: .35; transition: width .3s; }
+.auth-dots button.on { width: 18px; background: var(--primary); opacity: 1; }
+.auth-screen .auth-error { margin-top: 6px; }
+/* the round arrow: its words stay for screen readers */
+.auth-screen .auth-submit { width: 60px; height: 60px; min-height: 60px; margin: 2px 0 0; padding: 0; border-radius: 50%; font-size: 0; background: var(--soft); color: var(--text); box-shadow: -5px -5px 12px var(--lift), 6px 7px 16px var(--shade); }
+.auth-screen .auth-submit::after { content: '→'; font-size: 24px; font-weight: 500; }
+.auth-screen .auth-submit:active { box-shadow: inset 3px 3px 8px var(--shade), inset -3px -3px 8px var(--lift); }
+.auth-screen .auth-submit:disabled::after { content: ''; width: 20px; height: 20px; border-radius: 50%; border: 3px solid var(--primary); border-right-color: transparent; animation: spin .8s linear infinite; }
+.auth-screen .auth-switch { display: none; }
+#dayNight { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; z-index: 1; width: 58px; height: 30px; border-radius: 99px; box-shadow: inset 3px 3px 7px var(--shade), inset -3px -3px 7px var(--lift); }
+#dayNight::before { content: '☀'; position: absolute; top: 3px; left: 3px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--soft); box-shadow: 1px 2px 6px var(--shade); color: #e58a1f; font-size: 14px; transition: transform .35s var(--spring); }
+:root[data-theme="dark"] #dayNight::before { content: '☾'; color: #bcd0ff; transform: translateX(28px); }
+
+/* tiny taps */
+.tap-ring, .tap-pop, .tap-fly { position: fixed; z-index: 120; pointer-events: none; font-style: normal; translate: -50% -50%; }
+.tap-ring { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--primary); animation: ring .45s ease-out forwards; }
+.tap-pop { font-size: 22px; color: var(--primary); animation: pop-up .65s ease-out forwards; }
+.tap-fly { font-size: 20px; color: var(--primary); animation: fly-off .55s ease-in forwards; }
+.toast.done::before { content: '✓'; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-right: 8px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 12px; animation: tick .4s var(--spring); }
+.message-stream .message-row:last-child .message-bubble { animation: land .25s ease-out; }
+.theme-option.selected .ic { animation: turn .5s var(--spring); }
+@keyframes ring { from { scale: .2; opacity: .7; } to { scale: 1.1; opacity: 0; } }
+@keyframes pop-up { from { transform: translateY(0) scale(.5); } to { transform: translateY(-44px) scale(1.4); opacity: 0; } }
+@keyframes fly-off { to { transform: translate(46px, -52px) rotate(-30deg); opacity: 0; } }
+@keyframes tick { from { scale: 0; } }
+@keyframes land { from { transform: translateY(8px) scale(.97); } }
+@keyframes turn { from { transform: rotate(-90deg) scale(.5); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes slide-field { from { transform: translateX(24px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .auth-screen .auth-label, .message-stream .message-bubble, .theme-option .ic { animation: none !important; } .auth-tabs::before, #dayNight::before { transition: none; } }
