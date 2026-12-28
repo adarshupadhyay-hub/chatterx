@@ -10,6 +10,13 @@
   const rand = (i, salt) => { const x = Math.sin(i * 127.1 + salt * 311.7) * 43758.5453; return x - Math.floor(x); };
   const wrap = (value, size) => ((value % size) + size) % size;
   const rgba = (rgb, a) => `rgba(${rgb},${a})`;
+  const isLight = () => document.documentElement.dataset.theme === 'light';
+  // Big soft clouds of colour drifting slowly behind every light page.
+  function clouds(c, w, h, t) {
+    [[.08, .14, BLUE], [.94, .38, VIOLET], [.14, .8, MINT], [.82, .9, BLUE]].forEach(([x, y, rgb], i) => {
+      glow(c, w * x + Math.sin(t * .16 + i * 2) * 60, h * y + Math.cos(t * .13 + i) * 50, Math.max(150, Math.min(w, h) * .45), rgb, .17);
+    });
+  }
   function dot(c, x, y, r, fill) { c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
   function glow(c, x, y, r, rgb, a) {
     const g = c.createRadialGradient(x, y, 0, x, y, r);
@@ -106,9 +113,10 @@
     },
     // Chatterbot: moon, stars, snowy hills and falling snow
     snow(c, w, h, t) {
-      for (let i = 0; i < 50; i++) dot(c, rand(i, 1) * w, rand(i, 2) * h * .55, .9, rgba('255,255,255', .25 + .5 * Math.abs(Math.sin(t * .8 + i))));
-      glow(c, w * .2, h * .15, 85, '190,215,255', .34);
-      dot(c, w * .2, h * .15, 20, 'rgba(236,244,255,.92)');
+      const day = isLight(), flake = day ? '94,128,224' : '255,255,255';
+      for (let i = 0; i < 50; i++) dot(c, rand(i, 1) * w, rand(i, 2) * h * .55, .9, rgba(flake, .25 + .5 * Math.abs(Math.sin(t * .8 + i))));
+      glow(c, w * .2, h * .15, 85, day ? AMBER : '190,215,255', .34);
+      dot(c, w * .2, h * .15, 20, day ? 'rgba(255,206,110,.85)' : 'rgba(236,244,255,.92)');
       [[.83, 'rgba(120,150,220,.3)', 26, 2], [.89, 'rgba(160,190,245,.34)', 20, 5], [.95, 'rgba(225,238,255,.5)', 14, 9]].forEach(([level, fill, height, shift]) => {
         c.fillStyle = fill; c.beginPath(); c.moveTo(0, h);
         for (let x = 0; x <= w + 16; x += 16) c.lineTo(x, h * level + Math.sin(x / 90 + shift) * height);
@@ -117,7 +125,7 @@
       for (let i = 0; i < 110; i++) {
         const near = rand(i, 3), y = wrap(t * (18 + near * 48) + rand(i, 4) * h, h);
         const x = wrap(rand(i, 5) * w + Math.sin(t * (.5 + near) + i) * (8 + near * 16), w);
-        dot(c, x, y, .8 + near * 2.4, rgba('255,255,255', .3 + near * .55));
+        dot(c, x, y, .8 + near * 2.4, rgba(flake, .2 + near * .4));
       }
     },
     // Sign in: aurora and bubbles together
@@ -156,7 +164,7 @@
       const name = host.scene(), { canvas } = host;
       const w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return;
-      const key = `${name} ${w}x${h}`;
+      const key = `${name} ${w}x${h} ${isLight()}`;
       if (calm.matches && host.drawn === key) return;
       host.drawn = key;
       const scale = Math.min(window.devicePixelRatio || 1, 1.5);
@@ -164,6 +172,7 @@
       const c = canvas.getContext('2d');
       c.setTransform(scale, 0, 0, scale, 0, 0);
       c.clearRect(0, 0, w, h);
+      if (name && isLight() && name !== 'snow') clouds(c, w, h, time);
       if (name) SCENES[name](c, w, h, time);
     }
     let last = 0;

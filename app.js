@@ -14,7 +14,7 @@ const firebaseConfig = {
   measurementId: 'G-1XJQ5YHCP5'
 };
 const seed = {
-  name: '', theme: 'dark', publicId: true, photoURL: '',
+  name: '', theme: 'light', publicId: true, photoURL: '',
   bio: 'Collecting little moments and long conversations.',
   messageCount: 0, conversations: [], people: [], pinned: [], saved: [],
   lastRead: {}, orbit: {}, muteCalls: false
@@ -248,11 +248,13 @@ function restoreState(user) {
     logCall: logMissedCall
   });
 }
+// Set only when someone taps a theme, so the old dark default does not hide the new light look.
+function chosenTheme() { try { return localStorage.getItem('chatterx-theme-choice'); } catch { return null; } }
 function applyTheme(theme) {
-  state.theme = theme === 'light' ? 'light' : 'dark';
+  state.theme = (chosenTheme() || 'light') === 'dark' ? 'dark' : 'light';
   document.documentElement.dataset.theme = state.theme;
   $$('.theme-option').forEach(button => button.classList.toggle('selected', button.dataset.theme === state.theme));
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'light' ? '#f4f5fb' : '#0a1128');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'light' ? '#f6f8fd' : '#0a1128');
 }
 
 /* ---------- chat model ---------- */
@@ -1264,6 +1266,7 @@ function initEvents() {
     drawChats();
   }));
   $$('.theme-option').forEach(button => button.addEventListener('click', () => {
+    try { localStorage.setItem('chatterx-theme-choice', button.dataset.theme); } catch {}
     applyTheme(button.dataset.theme);
     save();
     db?.collection('users').doc(ME()).update({ theme: state.theme }).catch(() => {});

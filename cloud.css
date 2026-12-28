@@ -1,0 +1,64 @@
+/* Cloud: the light look. Colour and shape only; the dark theme is left as it was. */
+:root[data-theme="light"] {
+  --bg: #f6f8fd; --bg-2: #f9faff; --surface: #ffffff; --surface-2: #eef2fc; --surface-3: #dfe6fa;
+  --line: rgba(40, 62, 130, .1); --text: #1c2233; --muted: #5d667e;
+  --primary: #3d63dd; --primary-2: #5b7cf0; --accent: #2b8fd9; --danger: #c93252; --ok: #137a54; --coral: #e0487a;
+  --grad: linear-gradient(135deg, #3d63dd, #5a6fe8); --bubble-in: #ffffff; --bubble-out: #3d63dd;
+  --shadow: 0 18px 44px rgba(45, 70, 140, .14); --ic-fill: #ffffff;
+  --card-shadow: 0 2px 4px rgba(45, 70, 140, .04), 0 10px 28px rgba(45, 70, 140, .08);
+  --font: 'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif; --font-h: var(--font);
+}
+[data-theme="light"] .app-shell { background: var(--bg); }
+[data-theme="light"] .sidebar { background: rgba(255, 255, 255, .82); }
+[data-theme="light"] .conversation-panel { background: var(--bg-2); }
+[data-theme="light"] .nav-item { border-radius: 99px; }
+[data-theme="light"] .nav-item.active { background: #e6ecfd; box-shadow: none; --ic-fill: #e6ecfd; }
+
+/* chat list: each chat is its own soft card */
+[data-theme="light"] .conversation-item { margin-bottom: 8px; border-radius: 20px; background: rgba(255, 255, 255, .88); box-shadow: var(--card-shadow); }
+[data-theme="light"] .conversation-item:hover { background: #fff; }
+[data-theme="light"] .conversation-item.active { background: #fff; border-color: #b9c8f6; }
+[data-theme="light"] .search-box, [data-theme="light"] .discover-search { border-radius: 99px; background: #fff; box-shadow: var(--card-shadow); }
+[data-theme="light"] .filter-chip:not(.selected) { background: #fff; }
+[data-theme="light"] .filter-chip.selected { background: var(--primary); box-shadow: 0 6px 14px rgba(61, 99, 221, .28); }
+
+/* cards */
+[data-theme="light"] :is(.create-card, .settings-card, .person-card, .moment-card, .capsule-card, .achievement, .orbit-row, .friend-id-card, .profile-card) { border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--card-shadow); }
+
+/* bubbles and typing bar */
+[data-theme="light"] .message-row.mine .message-bubble:not(.media-only) { box-shadow: 0 6px 16px rgba(61, 99, 221, .22); }
+[data-theme="light"] .message-row.theirs .message-bubble:not(.media-only) { box-shadow: var(--card-shadow); }
+[data-theme="light"] .message-composer { background: #fff; box-shadow: var(--card-shadow); }
+[data-theme="light"] .message-composer:focus-within, [data-theme="light"] .dialog-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(61, 99, 221, .18); }
+
+/* buttons */
+[data-theme="light"] :is(.button-primary, .button-secondary, .icon-button) { border-radius: 99px; }
+[data-theme="light"] :is(.button-primary, .icon-button.accent, .send-button) { box-shadow: 0 8px 18px rgba(61, 99, 221, .28); }
+[data-theme="light"] :is(.app-dialog, .auth-card) { border-radius: 30px; background: rgba(255, 255, 255, .94); box-shadow: var(--shadow); }
+[data-theme="light"] :is(.avatar) { background: linear-gradient(135deg, #5b7cf0, #8a6fe8); }
+[data-theme="light"] .avatar.group { background: linear-gradient(135deg, #2b8fd9, #3d63dd); }
+[data-theme="light"] .capsule-hero { background: linear-gradient(135deg, #3d63dd, #6b6fe6); }
+
+@media (max-width: 899px) {
+  [data-theme="light"] .bottom-nav { border-radius: 99px; background: rgba(255, 255, 255, .94); box-shadow: 0 12px 30px rgba(45, 70, 140, .18); }
+  [data-theme="light"] .bn-item.active { color: var(--primary); }
+  [data-theme="light"] .bn-item.active .bn-pill { background: var(--primary); color: #fff; --ic-fill: var(--primary); }
+  [data-theme="light"] .bn-item.active .bn-pill .ic { color: #fff; }
+}
+
+/* Chatterbot: the same snowfall, on a bright winter morning */
+:root[data-theme="light"] :is(.bot-dialog, .bot-drawer) {
+  --surface: #ffffff; --surface-2: #eef3ff; --surface-3: #dfe8ff; --line: rgba(40, 62, 130, .13); --text: #1c2233; --muted: #56627f;
+  color: var(--text); background: linear-gradient(180deg, #f8fbff 0%, #e8f1ff 60%, #d9e8ff 100%);
+}
+[data-theme="light"] .bot-head strong { text-shadow: none; }
+[data-theme="light"] #botStatus { color: #2a3552; }
+[data-theme="light"] :is(.bot-dialog .bot-msg:not(.user), .bot-drawer .bot-msg, .bot-drawer .person-row) { background: rgba(255, 255, 255, .9); box-shadow: var(--card-shadow); }
+[data-theme="light"] .bot-dialog .message-composer { background: #fff; }
+[data-theme="light"] .bot-chips button { background: #fff; box-shadow: var(--card-shadow); }
+[data-theme="light"] :is(.bot-dialog, .bot-drawer)::backdrop { background: rgba(40, 55, 100, .32); }
+[data-theme="light"] .bot-dialog .bot-orb.big { box-shadow: 0 0 0 10px rgba(61, 99, 221, .12), 0 0 0 22px rgba(61, 99, 221, .06), 0 14px 40px rgba(61, 99, 221, .35); }
+
+/* keep the accents in the same blue family */
+[data-theme="light"] .bot-orb { background: radial-gradient(circle at 32% 28%, #d6f3ff, #5b7cf0 46%, #2c46b0 100%); }
+[data-theme="light"] .profile-card > :first-child:empty, [data-theme="light"] .profile-cover { background: linear-gradient(120deg, #3d63dd, #5b9be8 60%, #8fd0e8); }
