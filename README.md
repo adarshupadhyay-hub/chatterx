@@ -13,6 +13,7 @@ ChatterX is a social chat app that runs in the browser. It is built with plain H
 - Typing indicator, read ticks and online status
 - Polls, shared lists, "mystery drops" and pulse messages
 - Chat wallpapers and bubble styles
+- Swipe to reply, delete for everyone, search inside a chat and chat streaks
 
 ### Social
 - **Moments:** posts that expire after 24 hours, shared publicly or with friends
@@ -25,7 +26,10 @@ ChatterX is a social chat app that runs in the browser. It is built with plain H
 - One-to-one and group voice and video calls with a full-screen call page
 - Mute, camera on or off, switch camera, speaker choice and screen sharing (where the device supports it)
 - Ringing, "No answer" after 45 seconds, missed-call notes, and a small bar so you can keep chatting
+- HD video (720p) when the camera and network allow it, with quality adjusted on slow connections
 - Dark and light themes
+- Animated background on each page: chat bubbles, paper planes, camera lights, radar, falling sand, northern lights and snow
+- A pleasant sound for each button
 - Browser notifications while the app is open
 - Can be added to your home screen
 
@@ -81,7 +85,9 @@ Open <http://localhost:8000>.
 
 ## Chatterbot (optional)
 
-A round robot button opens Chatterbot for any question, by typing or talking. Inside a chat, the robot button beside + opens tools: suggest a reply, translate, improve your message and summarise the chat. Turn on **“Hey chatbot”** in Profile to wake it by voice while the app is open. It uses the same `GROQ_API_KEY` as reply suggestions.
+A round robot button opens Chatterbot, on a snowy night screen, for any question by typing or talking, with tap-to-ask starter buttons. Inside a chat, the robot button beside + opens tools: suggest a reply, translate, improve your message and summarise the chat. Turn on **“Hey chatbot”** in Profile to wake it by voice while the app is open. It uses the same `GROQ_API_KEY` as reply suggestions.
+
+Questions go to `openai/gpt-oss-120b`; if that hits its free limit or fails, `openai/gpt-oss-20b` answers. The quick chat tools use the smaller model.
 
 ## AI reply suggestions (optional)
 
@@ -98,9 +104,13 @@ window.CHATTERX_AI_URL = 'https://your-project.vercel.app/api/suggest';
 
 You can also set `ALLOWED_ORIGIN` in Vercel to your app's address (for example `https://name.github.io`) so other websites cannot call it from a browser.
 
-If you use your own Firebase project, also change `FIREBASE_WEB_KEY` in `api/suggest.js`.
+If you use your own Firebase project, also change `FIREBASE_WEB_KEY` in `api/suggest.js`, `api/chatbot.js` and `api/turn.js`.
 
 Anyone who can sign up to your app can use your free Groq limit. When it runs out, the app asks them to try again shortly.
+
+## Protecting the Firebase key
+
+The Firebase web key in `app.js` is meant to be public; your Firestore rules protect the data. You can also limit the key to your own site: in [Google Cloud Credentials](https://console.cloud.google.com/apis/credentials), set **Application restrictions** to **Websites** and add your app's address and `https://YOUR-PROJECT.firebaseapp.com/*`. The server functions send `https://chatterx-nine.vercel.app/` as the referrer, so change that in `api/` if your address differs.
 
 ## Call relay (recommended)
 
@@ -130,7 +140,12 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 | `capsule.js` | Time Capsules |
 | `calls.js`, `api/turn.js` | Voice and video calls, call relay |
 | `suggest.js`, `api/suggest.js` | AI reply suggestions |
+| `chatbot.js`, `api/chatbot.js` | Chatterbot |
+| `scenes.js`, `scenes.css` | Animated backgrounds |
+| `sounds.js` | Button sounds |
+| `extras.js`, `polish.css` | Swipe reply, chat search, streaks, install, visual polish |
 | `media-config.js` | Cloudinary settings |
+| `tests/` | Automated tests (`node --test tests/*.test.js`) |
 | `firestore.rules` | Database security rules |
 | `sw.js` | Handles notification clicks |
 | `manifest.webmanifest`, `icon.svg` | Home screen install |
