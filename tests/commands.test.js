@@ -35,3 +35,21 @@ test('finds friends by full or first name, and groups by name', () => {
   assert.deepEqual(findTargets('the good ones', list).map(x => x.id), ['g']);
   assert.deepEqual(findTargets('ri', list), []);
 });
+test('finds names the way people really type them', () => {
+  const list = [{ name: 'Riya Sharma ❤️', uid: 'r' }, { name: 'Aditya_07', uid: 'a' }, { name: 'José Paul', uid: 'j' }, { name: 'प्रिया', uid: 'p' }];
+  const uids = said => findTargets(said, list).map(x => x.uid);
+  assert.deepEqual(uids('riya sharma'), ['r']);
+  assert.deepEqual(uids('sharma'), ['r']);
+  assert.deepEqual(uids('aditya'), ['a']);
+  assert.deepEqual(uids('adity'), ['a']);
+  assert.deepEqual(uids('jose'), ['j']);
+  assert.deepEqual(uids('प्रिया'), ['p']);
+  assert.deepEqual(uids('riyaa'), ['r']);
+  assert.deepEqual(uids('zed'), []);
+});
+test('more ways to ask for a call', () => {
+  for (const said of ['video call to riya', 'call riya on video', 'riya ko video call kro', 'video call karo riya ko', 'vc riya', 'video call riya now'])
+    assert.deepEqual(command(said), { do: 'video', name: 'riya' }, said);
+  for (const said of ['voice call riya', 'riya ko call kro', 'call karo riya ko', 'phone riya', 'call to riya please'])
+    assert.deepEqual(command(said), { do: 'call', name: 'riya' }, said);
+});

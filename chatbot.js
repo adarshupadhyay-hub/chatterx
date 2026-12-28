@@ -19,8 +19,10 @@
     ['new-chat', /^(?:(?:open|start) )?(?:a )?new (?:chat|message)$/]
   ];
   const PEOPLE = [
-    ['video', /^video[ -]?call (?:to )?(.+)$/], ['video', /^(.+?) ko video[ -]?call (?:karo|lagao|kar do|laga do)$/],
-    ['call', /^(?:voice |audio )?call (?:to )?(.+)$/], ['call', /^(.+?) ko call (?:karo|lagao|kar do|laga do)$/],
+    ['video', /^(?:video[ -]?call|vc) (?:to )?(.+)$/], ['video', /^call (.+?) on video$/],
+    ['video', /^(.+?) ko (?:video[ -]?call|vc) (?:karo|kro|lagao|kar do|laga do)$/], ['video', /^video[ -]?call (?:karo|kro|lagao) (.+?) ko$/],
+    ['call', /^(?:(?:voice|audio) )?(?:call|phone) (?:to )?(.+)$/],
+    ['call', /^(.+?) ko (?:call|phone) (?:karo|kro|lagao|kar do|laga do)$/], ['call', /^(?:call|phone) (?:karo|kro|lagao) (.+?) ko$/],
     ['chat', /^(?:open|show|go to) (?:the |my )?chat (?:with|of) (.+)$/], ['chat', /^open (.+?)(?:'s|’s)? chat$/],
     ['chat', /^chat with (.+)$/], ['chat', /^(.+?) (?:ki|ka|ke saath) chat (?:kholo|khol do|dikhao|open karo)$/]
   ];
@@ -31,17 +33,37 @@
       || clean.match(/^(?:mera |meri )?(.+?)(?: page)? (?:kholo|khol do|dikhao|open karo|(?:pe|par) (?:jao|le chalo))$/);
     if (page && PAGES[page[1]]) return { do: 'page', page: PAGES[page[1]] };
     for (const [what, pattern] of SCREENS) if (pattern.test(clean)) return { do: what };
-    for (const [what, pattern] of PEOPLE) {
+    // "call karo riya ko" must not be read as calling someone named "karo riya ko".
+    const order = [...PEOPLE].sort((x, y) => / ko/.test(y[1].source) - / ko/.test(x[1].source));
+    for (const [what, pattern] of order) {
       const match = clean.match(pattern);
-      if (match) return { do: what, name: match[1] };
+      if (match) return { do: what, name: match[1].replace(/ (?:now|abhi)$/, '') };
     }
     return null;
   }
-  // A full name wins; otherwise everyone whose first name it is.
+  // Names as people type them: no accents, emoji or punctuation. Other scripts stay as they are.
+  const plain = value => String(value || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+  // True when one letter added, missing or changed turns one word into the other.
+  function nearly(a, b) {
+    if (a.length < 4 || Math.abs(a.length - b.length) > 1) return false;
+    let start = 0, end = 0;
+    while (start < a.length && a[start] === b[start]) start++;
+    while (end < Math.min(a.length, b.length) - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+    return Math.max(a.length, b.length) - start - end <= 1;
+  }
+  // The closest kind of match wins: full name, then whole words, then word beginnings, then one typo.
   function findTargets(name, list) {
-    const wanted = String(name || '').toLowerCase().trim();
-    const full = list.filter(item => item.name.toLowerCase() === wanted);
-    return full.length ? full : list.filter(item => item.name.toLowerCase().split(' ')[0] === wanted);
+    const wanted = plain(name);
+    if (!wanted) return [];
+    const words = wanted.split(' ');
+    const every = fits => item => words.every(word => plain(item.name).split(' ').some(part => fits(part, word)));
+    for (const test of [item => plain(item.name) === wanted, every((part, word) => part === word),
+      every((part, word) => word.length >= 3 && part.startsWith(word)), every((part, word) => nearly(word, part))]) {
+      const found = list.filter(test);
+      if (found.length) return found;
+    }
+    return [];
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = { afterWake, translateSource, command, findTargets };
   if (typeof document === 'undefined') return;
@@ -82,10 +104,12 @@
     speechSynthesis.cancel(); speechSynthesis.speak(speech);
   }
   /* ----- doing things in the app ----- */
-  const contacts = () => [
-    ...state.people.map(person => ({ uid: person.id, name: person.name || 'Friend' })),
-    ...state.conversations.filter(chat => chat.group).map(chat => ({ id: chat.id, name: chatName(chat) }))
-  ];
+  // Everyone in the chat list, then friends there is no chat with yet.
+  const contacts = () => {
+    const chats = state.conversations.map(chat => ({ id: chat.id, other: chat.group ? '' : chat.otherId, name: chatName(chat) }));
+    const chatting = new Set(chats.map(chat => chat.other));
+    return [...chats, ...state.people.filter(person => !chatting.has(person.id)).map(person => ({ uid: person.id, name: person.name || 'Friend' }))];
+  };
   async function goTo(target, call) {
     closeAll();
     if (target.id) { switchView('chats'); openChat(target.id); }
@@ -101,21 +125,26 @@
     find('#botLog').append(button);
     button.scrollIntoView({ block: 'nearest' });
   }
+  function offer(order, targets) {
+    const verb = { chat: 'Open chat with', call: 'Call', video: 'Video call' }[order.do];
+    targets.forEach(target => choice(`${verb} ${target.name}`, target, order.do === 'chat' ? '' : order.do));
+  }
   function act(order) {
     if (order.name) {
       const found = findTargets(order.name, contacts());
       if (!found.length) {
         // Something longer than a name ("call me a poet") is a question for the AI.
         if (order.name.split(' ').length > 2 || /^(me|us|it)\b/.test(order.name)) return false;
-        bubble('assistant', `I could not find “${order.name}” in your friends or groups.`);
+        const others = contacts().slice(0, 8);
+        bubble('assistant', `I could not find “${order.name}”.` + (others.length ? ' Did you mean one of these?' : ' You have no chats or friends yet.'));
+        offer(order, others);
         return true;
       }
       // Calls always wait for a tap, and so does a name that fits more than one friend.
       if (order.do === 'chat' && found.length === 1) goTo(found[0]);
       else {
         bubble('assistant', order.do === 'chat' ? 'Which one?' : 'Tap to start the call.');
-        const verb = { chat: 'Open chat with', call: 'Call', video: 'Video call' }[order.do];
-        found.forEach(target => choice(`${verb} ${target.name}`, target, order.do === 'chat' ? '' : order.do));
+        offer(order, found);
       }
       return true;
     }
