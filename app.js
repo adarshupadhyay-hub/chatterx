@@ -287,7 +287,7 @@ function updateBadges() {
   const badge = $('#requestBadge');
   badge.textContent = requests; badge.classList.toggle('hidden', !requests);
   $('#bnDiscoverDot').classList.toggle('hidden', !requests);
-  document.title = unread ? `(${unread}) ChatterX` : 'ChatterX — Conversations, closer.';
+  document.title = unread ? `(${unread}) ChatterX` : 'ChatterX — Free chat app with voice and video calls';
 }
 
 function listenChats() {
