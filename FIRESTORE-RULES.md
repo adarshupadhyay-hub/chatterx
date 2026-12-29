@@ -14,5 +14,16 @@ NEW  `chats/{id}/meta/{uid}` for the typing dots and seen ticks.
 NEW  Friend requests: a sender can re-send a request that was declined.
 NEW  Orbit stats: values must be plain numbers.
 
+## Block, report and groups
+NEW  `users/{uid}/blocked/{other}`: blocked people cannot send messages, friend requests or one-to-one calls to each other.
+NEW  `reports`: anyone signed in can file one; read them in Firebase Console -> Firestore Database -> Data.
+NEW  Groups: an admin can add only their own friends, one per write.
+NEW  An account whose `users` document was deleted can no longer write messages, requests, chats, calls or Moments.
+
+## Removing an account
+1. Firestore Database -> Data -> `users` -> delete that person's document.
+   Leave their `friendIds` entry: the app uses it to know the account was removed.
+2. To stop them signing in at all: Authentication -> Users -> ... -> Disable account.
+
 ## One-time index
 If the browser console says "The query requires an index" with a link, open it and press Create index.

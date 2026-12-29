@@ -83,6 +83,23 @@ service cloud.firestore {
       return inChat(chatId) && isGroup(chat(chatId)) && adminOf(chat(chatId));
     }
 
+    // A deleted profile can no longer write anything new.
+    function userExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    // True when either person has blocked the other
+    function blockedPair(a, b) {
+      return exists(/databases/$(database)/documents/users/$(a)/blocked/$(b))
+        || exists(/databases/$(database)/documents/users/$(b)/blocked/$(a));
+    }
+
+    function blockedDirect(data) {
+      return !isGroup(data)
+        && data.participants.size() == 2
+        && blockedPair(data.participants[0], data.participants[1]);
+    }
+
     // ───────────── Users ─────────────
 
     function validProfile(uid) {
@@ -154,10 +171,19 @@ service cloud.firestore {
         allow delete: if isMe(uid);
       }
 
+      // The people I blocked: only I can see or change the list
+      match /blocked/{otherUid} {
+        allow read, delete: if isMe(uid);
+        allow create, update: if isMe(uid) && otherUid != uid
+          && request.resource.data.keys().hasOnly(['name', 'createdAt'])
+          && isText(request.resource.data.get('name', ''), 40);
+      }
+
       match /friends/{friendUid} {
         allow read: if isMe(uid);
         allow create, update: if (isMe(uid) || isMe(friendUid))
-          && (accepted(uid, friendUid) || accepted(friendUid, uid));
+          && (accepted(uid, friendUid) || accepted(friendUid, uid))
+          && !blockedPair(uid, friendUid);
         allow delete: if isMe(uid) || isMe(friendUid);
       }
     }
@@ -202,7 +228,9 @@ service cloud.firestore {
         && request.resource.data.from == me()
         && request.resource.data.to != me()
         && requestId == me() + '_' + request.resource.data.to
-        && request.resource.data.status == 'pending';
+        && request.resource.data.status == 'pending'
+        && userExists(me()) && userExists(request.resource.data.to)
+        && !blockedPair(me(), request.resource.data.to);
 
       allow update: if signedIn() && (
         // The person who received the request can accept or decline it
@@ -216,7 +244,9 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['from', 'to', 'status', 'createdAt'])
           && request.resource.data.from == resource.data.from
           && request.resource.data.to == resource.data.to
-          && request.resource.data.status == 'pending')
+          && request.resource.data.status == 'pending'
+          && userExists(me())
+          && !blockedPair(me(), resource.data.to))
       );
 
       allow delete: if signedIn() && me() in requestId.split('_');
@@ -239,15 +269,26 @@ service cloud.firestore {
       return me() in d.participants
         && d.participants.size() == d.participants.toSet().size()
         && d.createdBy == me()
+        && userExists(me())
         && ((d.type == 'direct'
               && d.participants.size() == 2
               && chatId == d.participants[0] + '_' + d.participants[1]
               && d.participants[0] < d.participants[1]
-              && (isFriend(d.participants[0]) || isFriend(d.participants[1])))
+              && d.get('group', false) == false && d.get('isGroup', false) == false
+              && (isFriend(d.participants[0]) || isFriend(d.participants[1]))
+              && !blockedPair(d.participants[0], d.participants[1]))
             || (d.type == 'group'
-              && d.participants.size() >= 2 && d.participants.size() <= 100
+              // starts with one friend; the rest are added one at a time (see adminEdit)
+              && d.participants.size() == 2
+              && isFriend(d.participants.removeAll([me()])[0])
               && d.admins == [me()]
               && isText(d.name, 50)));
+    }
+
+    // At most one new person per write, and only the admin's own friend
+    function addsOnlyFriend() {
+      let added = request.resource.data.participants.removeAll(resource.data.participants);
+      return added.size() == 0 || (added.size() == 1 && isFriend(added[0]));
     }
 
     function adminEdit() {
@@ -258,7 +299,8 @@ service cloud.firestore {
         && isText(d.name, 50)
         && d.participants.size() <= 100
         && d.admins.size() > 0
-        && d.participants.hasAll(d.admins);
+        && d.participants.hasAll(d.admins)
+        && addsOnlyFriend();
     }
 
     function leavingGroup() {
@@ -354,6 +396,8 @@ service cloud.firestore {
         allow read: if inChat(chatId);
 
         allow create: if inChat(chatId)
+          && userExists(me())
+          && !blockedDirect(chat(chatId))
           && request.resource.data.keys().hasOnly(
                ['senderId', 'senderName', 'text', 'image', 'mediaUrl', 'mediaType', 'duration', 'pulse', 'reply', 'createdAt',
                 'from', 'time', 'messageKind', 'pulsePattern', 'openedBy', 'reactions',
@@ -391,6 +435,7 @@ service cloud.firestore {
           && request.resource.data.senderId == me()
           && request.resource.data.participants.size() == 2
           && me() in request.resource.data.participants
+          && !blockedPair(request.resource.data.participants[0], request.resource.data.participants[1])
           && chat(chatId).participants.hasAll(request.resource.data.participants)
           && isText(request.resource.data.text, 2000)
           && request.resource.data.createdAt == request.time;
@@ -429,6 +474,7 @@ service cloud.firestore {
       return signedIn()
         && (data.authorId == me()
             || (data.expiresAt > request.time
+                && !blockedPair(data.authorId, me())
                 && (data.get('isPublic', false) == true
                     || isFriend(data.authorId)
                     || get(/databases/$(database)/documents/users/$(data.authorId)).data.get('isPublic', false) == true)));
@@ -449,6 +495,7 @@ service cloud.firestore {
       allow get: if canViewMoment(resource.data);
       allow list: if canListMoment(resource.data);
       allow create: if signedIn()
+        && userExists(me())
         && request.resource.data.keys().hasOnly(
              ['authorId', 'text', 'image', 'mediaUrl', 'mediaType', 'createdAt', 'expiresAt', 'isRelay', 'prompt', 'isPublic',
               'authorName', 'authorPhoto'])
@@ -588,6 +635,8 @@ service cloud.firestore {
         && request.resource.data.callerId == me()
         && me() in request.resource.data.members
         && inChat(request.resource.data.chatId)
+        && userExists(me())
+        && !blockedDirect(chat(request.resource.data.chatId))
         && chat(request.resource.data.chatId).participants.hasAll(
              request.resource.data.members)
         && request.resource.data.type in ['audio', 'video']
@@ -616,6 +665,25 @@ service cloud.firestore {
         allow delete: if signedIn()
           && (resource.data.from == me() || resource.data.to == me());
       }
+    }
+
+    // ───────────── Reports ─────────────
+
+    // Anyone signed in can file a report; only you (in the Firebase console) can read them.
+    match /reports/{reportId} {
+      allow create: if signedIn() && userExists(me())
+        && request.resource.data.keys().hasOnly(
+             ['from', 'fromName', 'about', 'aboutName', 'reason', 'details', 'chatId', 'createdAt'])
+        && request.resource.data.from == me()
+        && request.resource.data.about is string
+        && request.resource.data.about != me()
+        && isText(request.resource.data.fromName, 40)
+        && isText(request.resource.data.aboutName, 40)
+        && isText(request.resource.data.reason, 60)
+        && isText(request.resource.data.details, 500)
+        && isText(request.resource.data.chatId, 200)
+        && request.resource.data.createdAt == request.time;
+      allow read, update, delete: if false;
     }
 
     // Anything not listed above is denied by default

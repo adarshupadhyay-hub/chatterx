@@ -97,6 +97,7 @@ async function hydrateMoment(m, again = false) {
       relay: relay ? relay.docs.map(doc => ({ id: doc.id, ...doc.data() })) : []
     });
     refreshCard(m.id);
+    loadProfiles([...(comments?.docs || []).map(doc => doc.data().authorId), ...(relay?.docs || []).map(doc => doc.id)]);
   } catch (error) { console.warn('Moment details:', error); }
 }
 
@@ -107,9 +108,9 @@ function momentCard(m) {
   const photo = photoOf(m.authorId) || m.authorPhoto || '';
   const left = Math.max(0, (m.expiresAt || 0) - Date.now());
   const leftLabel = !m.expiresAt ? '' : left > 3600000 ? `${Math.round(left / 3600000)}h left` : `${Math.max(1, Math.round(left / 60000))}m left`;
-  const replies = (m.isRelay ? x.relay : x.comments) || [];
+  const replies = ((m.isRelay ? x.relay : x.comments) || []).filter(r => !window.Safety?.hidden(r.authorId || r.id));
   const audience = m.isPublic ? `${icon('globe')}Public` : `${icon('lock')}Friends`;
-  return `<article class="moment-card" data-moment-card="${esc(m.id)}" data-author="${esc(m.authorId)}"><header class="moment-head">${avatar(name, photo)}<div class="moment-who"><strong>${esc(name)}</strong><small>${esc(timeAgo(m.createdAt))} · ${esc(leftLabel)} · <span class="aud">${audience}</span></small></div>${mine ? `<button class="icon-button flat mini" aria-label="Delete Moment" data-action="delete-moment" data-id="${esc(m.id)}">${icon('trash')}</button>` : ''}</header>${m.isRelay ? `<div class="relay-prompt">${icon('sparkles')}${esc(m.prompt || '')}</div>` : ''}${m.text ? `<p class="moment-text">${esc(m.text)}</p>` : ''}${m.mediaUrl ? `<div class="moment-media">${renderMedia(m.mediaUrl, m.mediaType || 'image')}</div>` : ''}${replies.length ? `<div class="moment-replies">${replies.map(r => `<p><strong>${esc(r.name || 'Friend')}</strong> ${esc(r.text || '')}</p>`).join('')}</div>` : ''}<footer class="moment-actions"><button type="button" class="${x.liked ? 'liked' : ''}" data-action="moment-like" data-id="${esc(m.id)}">${icon('heart')}<span>${x.likeCount || 0}</span></button><button type="button" data-action="moment-comment" data-id="${esc(m.id)}">${icon('comment')}<span>${m.isRelay ? 'Add to relay' : (replies.length || 'Reply')}</span></button></footer><div class="comment-box hidden"><input type="text" maxlength="300" placeholder="${m.isRelay ? 'Add your piece to the story…' : 'Write a reply…'}" data-for="${esc(m.id)}"><button class="send-button small" type="button" data-action="moment-send-comment" data-id="${esc(m.id)}" aria-label="Send">${icon('send')}</button></div></article>`;
+  return `<article class="moment-card" data-moment-card="${esc(m.id)}" data-author="${esc(m.authorId)}"><header class="moment-head">${avatar(name, photo)}<div class="moment-who"><strong>${esc(name)}</strong><small>${esc(timeAgo(m.createdAt))} · ${esc(leftLabel)} · <span class="aud">${audience}</span></small></div>${mine ? `<button class="icon-button flat mini" aria-label="Delete Moment" data-action="delete-moment" data-id="${esc(m.id)}">${icon('trash')}</button>` : `<button type="button" class="text-button safety-more" data-safety="person" data-uid="${esc(m.authorId)}" aria-label="Block or report">⋯</button>`}</header>${m.isRelay ? `<div class="relay-prompt">${icon('sparkles')}${esc(m.prompt || '')}</div>` : ''}${m.text ? `<p class="moment-text">${esc(m.text)}</p>` : ''}${m.mediaUrl ? `<div class="moment-media">${renderMedia(m.mediaUrl, m.mediaType || 'image')}</div>` : ''}${replies.length ? `<div class="moment-replies">${replies.map(r => `<p><strong>${esc(r.name || 'Friend')}</strong> ${esc(r.text || '')}</p>`).join('')}</div>` : ''}<footer class="moment-actions"><button type="button" class="${x.liked ? 'liked' : ''}" data-action="moment-like" data-id="${esc(m.id)}">${icon('heart')}<span>${x.likeCount || 0}</span></button><button type="button" data-action="moment-comment" data-id="${esc(m.id)}">${icon('comment')}<span>${m.isRelay ? 'Add to relay' : (replies.length || 'Reply')}</span></button></footer><div class="comment-box hidden"><input type="text" maxlength="300" placeholder="${m.isRelay ? 'Add your piece to the story…' : 'Write a reply…'}" data-for="${esc(m.id)}"><button class="send-button small" type="button" data-action="moment-send-comment" data-id="${esc(m.id)}" aria-label="Send">${icon('send')}</button></div></article>`;
 }
 function refreshCard(id) {
   const m = [...moments, ...publicMoments].find(item => item.id === id);
@@ -128,21 +129,23 @@ function refreshCard(id) {
 function drawMoments() {
   const feed = $('#momentsFeed');
   if (!feed || !state) return;
-  const sig = moments.map(m => m.id + (nameOf(m.authorId, '') || '') + photoOf(m.authorId)).join('|') + (state.photoURL || '');
+  const list = moments.filter(m => !window.Safety?.hidden(m.authorId));
+  const sig = list.map(m => m.id + (nameOf(m.authorId, '') || '') + photoOf(m.authorId)).join('|') + (state.photoURL || '');
   if (sig === momentsSig && feed.children.length) return;
   momentsSig = sig;
-  feed.innerHTML = moments.length ? moments.map(momentCard).join('') : `<div class="empty-note"><span class="empty-ic">${icon('camera')}</span><strong>No Moments yet</strong><p>Share a little piece of your day. Your friends’ Moments will show up here.</p></div>`;
+  feed.innerHTML = list.length ? list.map(momentCard).join('') : `<div class="empty-note"><span class="empty-ic">${icon('camera')}</span><strong>No Moments yet</strong><p>Share a little piece of your day. Your friends’ Moments will show up here.</p></div>`;
 }
 function drawDiscoverMoments() {
   const node = $('#discoverMoments');
   if (!node) return;
-  node.innerHTML = publicMoments.length ? publicMoments.map(momentCard).join('') : `<div class="empty-note"><span class="empty-ic">${icon('globe')}</span><strong>No public Moments right now</strong><p>When people with public profiles post, you’ll see their Moments here.</p></div>`;
+  const list = publicMoments.filter(m => !window.Safety?.hidden(m.authorId));
+  node.innerHTML = list.length ? list.map(momentCard).join('') : `<div class="empty-note"><span class="empty-ic">${icon('globe')}</span><strong>No public Moments right now</strong><p>When people with public profiles post, you’ll see their Moments here.</p></div>`;
 }
 function drawStories() {
   const strip = $('#storyStrip');
   if (!strip || !state) return;
   const seen = new Set(), authors = [];
-  moments.forEach(m => { if (m.authorId !== ME() && !seen.has(m.authorId)) { seen.add(m.authorId); authors.push(m.authorId); } });
+  moments.forEach(m => { if (m.authorId !== ME() && !window.Safety?.hidden(m.authorId) && !seen.has(m.authorId)) { seen.add(m.authorId); authors.push(m.authorId); } });
   const mine = moments.some(m => m.authorId === ME());
   strip.classList.toggle('hidden', false);
   strip.innerHTML = `<button class="story-item" data-action="new-moment" aria-label="Create a Moment"><span class="story-ring add ${mine ? 'has' : ''}">${avatar(state.name, state.photoURL)}<i class="story-plus">${icon('plus')}</i></span><small>Your Moment</small></button>${authors.map(uid => `<button class="story-item" data-story="${esc(uid)}"><span class="story-ring has">${avatar(nameOf(uid), photoOf(uid))}</span><small>${esc(nameOf(uid).split(' ')[0])}</small></button>`).join('')}`;
@@ -249,7 +252,7 @@ function personCard(person) {
   const action = friend ? `<button class="button-secondary" data-action="message-user" data-uid="${esc(person.id)}">Message</button>`
     : sent ? '<button class="button-secondary" disabled>Requested</button>'
     : `<button class="button-primary" data-action="add-friend" data-id="${esc(person.id)}">${icon('user-plus')}Add friend</button>`;
-  return `<article class="person-card">${avatar(person.name, person.photoURL, 'lg')}<strong>${esc(person.name || 'ChatterX member')}</strong><small>${esc(person.bio || person.friendId || 'On ChatterX')}</small>${action}</article>`;
+  return `<article class="person-card">${avatar(person.name, person.photoURL, 'lg')}<strong>${esc(person.name || 'ChatterX member')}</strong><small>${esc(person.bio || person.friendId || 'On ChatterX')}</small>${action}<button type="button" class="text-button safety-link" data-safety="person" data-uid="${esc(person.id)}">Block or report</button></article>`;
 }
 function drawRequests() {
   const section = $('#friendRequestsSection');
@@ -262,11 +265,11 @@ function drawRequests() {
 function drawDiscover() {
   if (!state) return;
   const grid = $('#peopleGrid');
-  if (grid) grid.innerHTML = (state.suggestions || []).filter(p => !state.people.some(f => f.id === p.id) && !(state.requests || []).some(r => r.from === p.id)).map(personCard).join('') || `<div class="empty-note"><span class="empty-ic">${icon('users')}</span><strong>No new people to show</strong><p>Search by name or Friend ID, or share your own ID.</p></div>`;
-  const results = state.searchResults;
+  if (grid) grid.innerHTML = (state.suggestions || []).filter(p => !window.Safety?.hidden(p.id) && !state.people.some(f => f.id === p.id) && !(state.requests || []).some(r => r.from === p.id)).map(personCard).join('') || `<div class="empty-note"><span class="empty-ic">${icon('users')}</span><strong>No new people to show</strong><p>Search by name or Friend ID, or share your own ID.</p></div>`;
+  const results = state.searchResults?.filter(p => !window.Safety?.hidden(p.id));
   $('#searchResultsSection')?.classList.toggle('hidden', !results);
   if (results) $('#searchResults').innerHTML = results.map(personCard).join('') || '<div class="empty-note"><strong>No public profile found</strong><p>Check the Friend ID or name and try again.</p></div>';
-  const sig = publicMoments.map(m => m.id + photoOf(m.authorId)).join('|');
+  const sig = publicMoments.filter(m => !window.Safety?.hidden(m.authorId)).map(m => m.id + photoOf(m.authorId)).join('|');
   if (sig !== discoverSig) { discoverSig = sig; drawDiscoverMoments(); }
 }
 async function searchPeople() {

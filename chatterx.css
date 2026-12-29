@@ -559,3 +559,8 @@ h1, h2, h3, p { margin: 0; }
 .call-overlay.mini .call-status { color: #fff; }
 .call-overlay.mini .eyebrow, .call-overlay.mini .call-mini-button, .call-overlay.mini .call-controls { display: none; }
 .call-overlay.mini .call-tiles { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+
+/* safety */
+.safety-more { margin-left: auto; font-size: 22px; line-height: 1; padding: 4px 8px; }
+.safety-link { font-size: 12px; opacity: .75; }
+button.person-row { border: 0; background: none; cursor: pointer; }

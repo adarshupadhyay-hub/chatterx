@@ -169,6 +169,7 @@ async function loadProfiles(uids) {
     try {
       const snap = await db.collection('users').doc(uid).get();
       profiles.set(uid, { id: uid, ...(snap.data() || {}) });
+      if (!snap.exists && !snap.metadata?.fromCache) window.Safety?.markGone(uid);
     } catch {
       profiles.set(uid, { id: uid });
     }
@@ -177,6 +178,7 @@ async function loadProfiles(uids) {
 }
 function redrawAll() {
   if (!state) return;
+  window.Safety?.refilter();
   drawChats();
   if (selectedId) drawMessages(false);
   if (typeof socialRedraw === 'function') socialRedraw();
@@ -225,6 +227,7 @@ function restoreState(user) {
   switchView('chats', false);
   drawProfile();
   drawChats();
+  window.Safety?.start();
   setupProfile().catch(error => {
     console.warn('Profile setup:', error);
     toast('Your profile could not sync right now.');
@@ -245,7 +248,8 @@ function restoreState(user) {
     getName: uid => nameOf(uid),
     getPhoto: uid => photoOf(uid),
     getGroupName: chatId => { const chat = getChat(chatId); return chat?.group ? chat.groupName : ''; },
-    logCall: logMissedCall
+    logCall: logMissedCall,
+    isHidden: uid => !!window.Safety?.hidden(uid)
   });
 }
 // Set only when someone taps a theme, so the old dark default does not hide the new light look.
@@ -309,13 +313,14 @@ function listenChats() {
         memberNames: data.memberNames || {}, groupName: data.name || '',
         lastMessage: data.lastMessage || '', lastSenderId: data.lastSenderId || '', updatedAt
       });
-      if (!first && byId.has(doc.id) && updatedAt > prevUpdated && chat.lastSenderId && chat.lastSenderId !== ME() && chat.id !== selectedId) alerts.push(chat);
+      if (!first && byId.has(doc.id) && updatedAt > prevUpdated && chat.lastSenderId && chat.lastSenderId !== ME() && chat.id !== selectedId && !window.Safety?.hidden(chat.lastSenderId)) alerts.push(chat);
       return chat;
     });
     first = false;
     // keep a just-created chat that the server has not echoed yet
     const pendingChat = state.conversations.filter(chat => chat.cloud && !next.some(item => item.firestoreId === chat.firestoreId) && Date.now() - (chat.updatedAt || 0) < 15000);
-    state.conversations = next.concat(pendingChat);
+    const all = next.concat(pendingChat);
+    state.conversations = window.Safety ? window.Safety.keep('conversations', all) : all;
     loadProfiles(next.flatMap(chat => chat.group ? chat.members : [chat.otherId]));
     alerts.forEach(notifyMessage);
     drawChats();
@@ -370,7 +375,7 @@ function drawChats() {
   $('#allCount').textContent = state.conversations.length;
   list.innerHTML = chats.map(chat => {
     const unread = isUnread(chat);
-    const preview = chat.lastMessage ? `${chat.lastSenderId === ME() ? 'You: ' : ''}${chat.lastMessage}` : 'Say hello 👋';
+    const preview = chat.lastMessage && !window.Safety?.hidden(chat.lastSenderId) ? `${chat.lastSenderId === ME() ? 'You: ' : ''}${chat.lastMessage}` : 'Say hello 👋';
     return `<button class="conversation-item ${chat.id === selectedId ? 'active' : ''} ${unread ? 'unread' : ''}" data-chat-id="${esc(chat.id)}">${chatAvatar(chat)}<span class="conversation-copy"><span class="conversation-top"><strong>${esc(chatName(chat))}</strong>${window.ChatterExtras?.badge(chat.id) || ''}<time>${chat.updatedAt ? esc(shortTime(chat.updatedAt)) : ''}</time></span><span class="conversation-bottom"><small>${esc(preview)}</small>${state.pinned.includes(chat.id) ? `<span class="pin-mark">${icon('pin')}</span>` : ''}${unread ? '<span class="conversation-unread"></span>' : ''}</span></span></button>`;
   }).join('') || `<div class="conversation-empty"><strong>${query ? 'No conversations found' : 'No conversations yet'}</strong><p>${query ? 'Try another search.' : 'Start chatting with one of your friends.'}</p>${!query ? '<button class="button-primary" data-action="new-chat">Start a conversation</button>' : ''}</div>`;
   if (selectedId && !getChat()) { selectedId = null; hideChat(); }
@@ -399,7 +404,7 @@ function drawChatHeader(chat) {
   $('#chatTitle').textContent = chatName(chat);
   $('#chatAvatar').innerHTML = chatAvatar(chat);
   let subtitle = '';
-  if (chat.group) subtitle = `${chat.members?.length || 0} members`;
+  if (chat.group) subtitle = `${(chat.members || []).filter(uid => !window.Safety?.isGone(uid)).length} members`;
   else if (chat.online) subtitle = 'Online';
   else if (chat.lastSeen) subtitle = `Last seen ${timeAgo(chat.lastSeen)}`;
   else subtitle = 'Direct message';
@@ -418,7 +423,7 @@ function drawMessages(stick = true) {
   const area = $('#messagesArea');
   const nearBottom = area.scrollHeight - area.scrollTop - area.clientHeight < 160;
   let html = '', lastDay = '', prev = null;
-  (chat.messages || []).forEach(message => {
+  (chat.messages || []).filter(message => !window.Safety?.hidden(message.senderId)).forEach(message => {
     const when = message.createdAt ? safeDate(message.createdAt) : new Date();
     const day = when.toDateString();
     if (day !== lastDay) { html += `<div class="day-divider"><span>${esc(dayLabel(when))}</span></div>`; lastDay = day; prev = null; }
@@ -493,7 +498,7 @@ function listenToMessages(chat) {
     target.messages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
     if (selectedId === id) {
       const last = target.messages[target.messages.length - 1];
-      if (last && last.senderId !== ME() && !snapshot.metadata.fromCache && document.hidden === false && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id) && target._loaded) chime();
+      if (last && last.senderId !== ME() && !window.Safety?.hidden(last.senderId) && !snapshot.metadata.fromCache && document.hidden === false && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id) && target._loaded) chime();
       const firstLoad = !target._loaded;
       if (!initial && last && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id)) window.ChatterExtras?.celebrate(last);
       initial = false;
@@ -599,6 +604,7 @@ function autosize() {
 
 async function startDirectChat(uid) {
   if (!db || !uid) return;
+  if (window.Safety?.hidden(uid)) return toast('You can’t chat with this person.');
   const members = [ME(), uid].sort();
   const id = `${members[0]}_${members[1]}`;
   closeDialog();
@@ -632,9 +638,10 @@ function listenFriends() {
   const stop = db.collection('users').doc(ME()).collection('friends').onSnapshot(async snapshot => {
     const ids = snapshot.docs.map(doc => doc.id);
     await loadProfiles(ids);
-    state.people = snapshot.docs.map(doc => ({
+    const people = snapshot.docs.map(doc => ({
       id: doc.id, ...(profiles.get(doc.id) || {}), friendSince: tsMs(doc.data().createdAt), isFriend: true
     }));
+    state.people = window.Safety ? window.Safety.keep('people', people) : people;
     save();
     $('#profileFriendCount').textContent = state.people.length;
     if (typeof socialRedraw === 'function') socialRedraw();
@@ -648,7 +655,8 @@ function listenFriendRequests() {
   const incoming = db.collection('friendRequests').where('to', '==', ME()).where('status', '==', 'pending').onSnapshot(async snapshot => {
     const rows = snapshot.docs.map(doc => ({ id: doc.id, from: doc.data().from }));
     await loadProfiles(rows.map(row => row.from));
-    state.requests = rows.map(row => ({ ...row, name: nameOf(row.from, 'ChatterX member'), photoURL: photoOf(row.from) }));
+    const requests = rows.map(row => ({ ...row, name: nameOf(row.from, 'ChatterX member'), photoURL: photoOf(row.from) }));
+    state.requests = window.Safety ? window.Safety.keep('requests', requests) : requests;
     if (typeof drawRequests === 'function') drawRequests();
     updateBadges();
   }, error => console.warn('Could not load friend requests:', error));
@@ -771,6 +779,7 @@ async function setupProfile() {
     ref = db.collection('users').doc(uid);
   let snap = await ref.get();
   if (!snap.exists) {
+    if (await window.Safety?.wasRemoved(uid)) return window.Safety.kick();
     let friendId;
     for (let attempt = 0; attempt < 5; attempt++) {
       const candidate = makeFriendId();
@@ -1013,10 +1022,11 @@ async function createGroup() {
   try {
     const ref = await db.collection('chats').add({
       type: 'group', group: true, name: name.slice(0, 50),
-      participants: [...new Set([ME(), ...ids])], admins: [ME()], createdBy: ME(),
+      participants: [ME(), ids[0]], admins: [ME()], createdBy: ME(),
       memberNames: { [ME()]: state.name }, lastMessage: '', updatedAt: firebase.firestore.FieldValue.serverTimestamp()
     });
     closeDialog();
+    await window.Safety.addMembers(ref.id, ids.slice(1));
     toast('Group created!');
     const wait = setInterval(() => { if (getChat(ref.id)) { clearInterval(wait); openChat(ref.id); } }, 250);
     setTimeout(() => clearInterval(wait), 5000);
@@ -1030,14 +1040,20 @@ function detailsDialog() {
   if (!chat) return;
   const pinned = state.pinned.includes(chat.id);
   if (chat.group) {
-    const members = (chat.members || []).map(uid => `<div class="person-row static">${avatar(nameOf(uid, chat.memberNames?.[uid] || 'Member'), photoOf(uid))}<span><strong>${esc(nameOf(uid, chat.memberNames?.[uid] || 'Member'))}${uid === ME() ? ' (you)' : ''}</strong></span></div>`).join('');
-    showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2><p class="dialog-copy">${chat.members.length} members</p></div><div class="dialog-list">${members}</div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="chat-look">${icon('sparkles')} Chat theme</button><button class="button-secondary danger" data-action="leave-group">Leave group</button></div>`);
+    const list = (chat.members || []).filter(uid => !window.Safety?.isGone(uid));
+    const members = list.map(uid => {
+      const mine = uid === ME(), name = nameOf(uid, chat.memberNames?.[uid] || 'Member');
+      const tag = mine ? 'div' : 'button';
+      return `<${tag} class="person-row ${mine ? 'static' : ''}" ${mine ? '' : `type="button" data-safety="person" data-uid="${esc(uid)}"`}>${avatar(name, photoOf(uid))}<span><strong>${esc(name)}${mine ? ' (you)' : ''}</strong>${window.Safety?.isBlocked(uid) ? '<small>Blocked</small>' : ''}</span></${tag}>`;
+    }).join('');
+    const add = (chat.admins || []).includes(ME()) ? `<button type="button" class="button-primary" data-safety="add-dialog">${icon('user-plus')} Add friends</button>` : '';
+    showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2><p class="dialog-copy">${list.length} members</p></div><div class="dialog-list">${members}</div><div class="dialog-actions">${add}<button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="chat-look">${icon('sparkles')} Chat theme</button><button class="button-secondary danger" data-action="leave-group">Leave group</button></div>`);
     return;
   }
   const person = { ...(profiles.get(chat.otherId) || {}), ...(state.people.find(p => p.id === chat.otherId) || {}) };
   const stats = state.orbit[chat.otherId] || {};
   const since = person.friendSince ? new Date(person.friendSince).toLocaleDateString([], { dateStyle: 'medium' }) : '';
-  showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2>${person.bio ? `<p class="dialog-copy">${esc(person.bio)}</p>` : ''}</div><div class="detail-stats"><div><small>Friends since</small><strong>${esc(since || '—')}</strong></div><div><small>Time chatting</small><strong>${esc(fmtDuration(stats.seconds || 0))}</strong></div><div><small>Messages you sent</small><strong>${(stats.sent || 0).toLocaleString()}</strong></div></div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="chat-look">${icon('sparkles')} Chat theme</button><button class="button-secondary" data-action="see-orbit" data-uid="${esc(chat.otherId)}">${icon('planet', 'ic-planet')} See in Orbit</button></div>`);
+  showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2>${person.bio ? `<p class="dialog-copy">${esc(person.bio)}</p>` : ''}</div><div class="detail-stats"><div><small>Friends since</small><strong>${esc(since || '—')}</strong></div><div><small>Time chatting</small><strong>${esc(fmtDuration(stats.seconds || 0))}</strong></div><div><small>Messages you sent</small><strong>${(stats.sent || 0).toLocaleString()}</strong></div></div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="chat-look">${icon('sparkles')} Chat theme</button><button class="button-secondary" data-action="see-orbit" data-uid="${esc(chat.otherId)}">${icon('planet', 'ic-planet')} See in Orbit</button>${window.Safety?.actionsFor(chat.otherId) || ''}</div>`);
 }
 
 async function sendCloudSpecial(chat, text, kind) {

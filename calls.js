@@ -600,6 +600,7 @@
         const data = change.doc.data() || {};
         if (change.type === 'removed' || data.callerId === uid || data.status !== 'ringing') return;
         if (activeCall || pendingCall || starting || seenCalls.has(change.doc.id)) return;
+        if (options.isHidden?.(data.callerId)) return;
         const created = data.createdAt?.toMillis?.();
         if (created && Date.now() - created > RING_MS + 15000) return; // an old call nobody closed
         seenCalls.add(change.doc.id);
