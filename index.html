@@ -92,7 +92,7 @@
         <button class="nav-item" data-view="capsules"><svg class="ic"><use href="#i-capsule"/></svg><span>Capsules</span></button>
         <button class="nav-item" data-view="orbit"><svg class="ic ic-planet"><use href="#i-planet"/></svg><span>Orbit</span></button>
       </nav>
-      <button type="button" class="bot-orb bot-side" data-action="bot-settings" aria-label="Open Chatterbot" title="Chatterbot"><svg class="ic"><use href="#i-bot"/></svg></button>
+      <button type="button" class="bot-orb bot-side" data-action="bot-open" aria-label="Open Chatterbot" title="Chatterbot"><svg class="ic"><use href="#i-bot"/></svg></button>
       <div class="sidebar-spacer"></div>
       <button class="profile-mini" data-view="profile"><span id="sidebarAvatar"></span><span class="profile-mini-copy"><strong id="sidebarName">You</strong><small>View profile</small></span></button>
     </aside>
@@ -118,7 +118,7 @@
             <button class="filter-chip" data-filter="groups">Groups</button>
           </div>
           <div class="conversation-list" id="conversationList" aria-label="Conversations"></div>
-          <button type="button" class="bot-orb bot-float" data-action="bot-settings" aria-label="Open Chatterbot"><svg class="ic"><use href="#i-bot"/></svg></button>
+          <button type="button" class="bot-orb bot-float" data-action="bot-open" aria-label="Open Chatterbot"><svg class="ic"><use href="#i-bot"/></svg></button>
         </div>
 
         <section class="conversation-panel" id="conversationPanel" aria-label="Conversation">
@@ -384,7 +384,7 @@
 
   <dialog class="bot-dialog" id="botDialog" aria-label="Chatterbot" data-state="idle">
     <header class="bot-head"><strong>Chatterbot</strong><button type="button" class="text-button" data-action="bot-settings">Settings</button><button type="button" class="icon-button flat" data-action="bot-close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
-    <div class="bot-stage"><span class="bot-orb big"><svg class="ic"><use href="#i-bot"/></svg></span><p id="botStatus" aria-live="polite">Ask me anything</p></div>
+    <div class="bot-stage"><button type="button" class="bot-orb big" data-action="bot-settings" aria-label="Chatterbot settings" title="Settings"><svg class="ic"><use href="#i-bot"/></svg></button><small class="bot-hint">Tap the robot for settings</small><p id="botStatus" aria-live="polite">Ask me anything</p></div>
     <div class="bot-log" id="botLog" aria-live="polite"></div>
     <div class="bot-chips">
       <button type="button" data-action="bot-chip" data-ask="Open Discover">Open Discover</button>

@@ -53,3 +53,9 @@ test('more ways to ask for a call', () => {
   for (const said of ['voice call riya', 'riya ko call kro', 'call karo riya ko', 'phone riya', 'call to riya please'])
     assert.deepEqual(command(said), { do: 'call', name: 'riya' }, said);
 });
+test('asking for settings opens them', () => {
+  for (const said of ['open settings', 'settings', 'open chatterbot settings', 'show bot settings', 'settings kholo']) {
+    assert.deepEqual(command(said), { do: 'bot-settings' }, said);
+  }
+  assert.equal(command('how do I open settings on my phone'), null);
+});

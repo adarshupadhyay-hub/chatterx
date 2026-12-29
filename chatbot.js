@@ -32,6 +32,7 @@
   /* Things Chatterbot can do in the app itself. Only a whole, clear command matches; everything else goes to the AI. */
   const PAGES = { chats: 'chats', 'chat list': 'chats', home: 'chats', moments: 'moments', discover: 'discover', capsules: 'capsules', 'time capsules': 'capsules', orbit: 'orbit', profile: 'profile' };
   const SCREENS = [
+    ['bot-settings', /^(?:(?:open|show|go to) )?(?:the |my )?(?:(?:chatterbot|bot) )?settings?(?: page| screen)?$|^settings? (?:kholo|khol do|dikhao)$/],
     ['new-group', /^(?:(?:open|create|make|start) )?(?:a )?new group$|^(?:create|make) (?:a )?group$|^(?:new )?group (?:banao|bana do)$/],
     ['edit-profile', /^(?:open )?edit (?:my )?profile$|^profile edit (?:karo|kholo)$/],
     ['new-moment', /^(?:add|post|create|make) (?:a )?(?:new )?moment$|^(?:open )?new moment$|^moment (?:dalo|daalo|lagao)$/],
@@ -180,6 +181,7 @@
     }
     closeAll();
     if (order.do === 'page') { closeDialog(); switchView(order.page); toast(`Opened ${order.page[0].toUpperCase()}${order.page.slice(1)}.`); }
+    else if (order.do === 'bot-settings') { closeDialog(); openSettings(); }
     else if (order.do === 'new-group') groupDialog();
     else if (order.do === 'edit-profile') { switchView('profile'); editProfileDialog(); }
     else if (order.do === 'new-moment') { switchView('moments'); newMomentDialog(false); }
