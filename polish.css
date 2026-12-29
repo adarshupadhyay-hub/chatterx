@@ -121,3 +121,19 @@ button:not(:disabled):not(.planet):active { transform: scale(.91); transition-du
 .bot-dialog .message-composer { margin: 0 10px calc(10px + env(safe-area-inset-bottom)); }
 #botMenu .person-row > .cm-ic { flex: none; display: grid; }
 .bot-translate .person-row { padding-bottom: 6px; }
+
+/* Chatterbot settings */
+.bot-set { flex: 1; min-height: 0; overflow-y: auto; padding: 0 14px calc(18px + env(safe-area-inset-bottom)); }
+.bot-settings .bot-stage { padding-bottom: 22px; }
+.bot-card { margin-bottom: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 24px; background: var(--surface); }
+.bot-card h3 { margin: 0 0 10px; font-family: var(--font-h); font-size: 16px; }
+.bot-card .auth-label { margin: 0 0 12px; }
+.bot-wake { display: flex; gap: 8px; }
+.bot-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 10px; }
+.bot-row > span { display: flex; flex-direction: column; font-weight: 600; }
+.bot-row small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.bot-styles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.bot-styles button { display: flex; flex-direction: column; padding: 11px 12px; border-radius: 18px; border: 2px solid var(--line); color: var(--text); text-align: left; }
+.bot-styles button small { color: var(--muted); }
+.bot-styles button[aria-pressed="true"] { border-color: var(--primary); background: var(--surface-2); }
+#botSpeed { display: block; width: 100%; margin-top: 8px; accent-color: var(--primary); }

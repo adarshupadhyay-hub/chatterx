@@ -64,3 +64,15 @@ test('translate uses what you typed, else the last thing your friend said', () =
   assert.deepEqual(bot.translateSource('', messages, 'me'), { text: 'kal milte hain', draft: false });
   assert.equal(bot.translateSource('', [], 'me'), null);
 });
+test('a wake word of your own works, and the old one then stays quiet', () => {
+  assert.equal(bot.afterWake('Hey Jarvis, what is 2 plus 2', 'hey jarvis'), 'what is 2 plus 2');
+  assert.equal(bot.afterWake('ok nova', 'Ok Nova!'), '');
+  assert.equal(bot.afterWake('hey chatbot hello', 'hey jarvis'), null);
+  assert.equal(bot.afterWake('supernova is bright', 'nova'), null);
+  assert.equal(bot.afterWake('hey chatter bot hi', 'Hey chatbot'), 'hi');
+});
+test('a wake word must be long enough not to go off by itself', () => {
+  assert.ok(bot.wakeProblem('hi'));
+  assert.ok(bot.wakeProblem('a'.repeat(31)));
+  assert.equal(bot.wakeProblem('hey jarvis'), '');
+});

@@ -138,6 +138,7 @@
       ['#conversationPanel', () => 'planes'],
       ['#authScreen', () => 'welcome'],
       ['#botDialog', () => 'snow'],
+      ['#botSettings', () => 'snow'],
       ['#botDrawer', () => 'snow']
     ].map(([selector, scene]) => {
       const node = document.querySelector(selector);

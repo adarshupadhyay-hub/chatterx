@@ -1,9 +1,28 @@
 /* Chatterbot: the assistant button, its side menu, the ask-anything window and the wake words. */
 (function () {
-  // Returns what was said after "hey chatbot", or null when the wake words are not there.
-  function afterWake(heard) {
-    const match = String(heard || '').match(/\bhey[\s,]*(?:chat|chatter)[\s-]*bot\b[\s,.!?]*(.*)$/i);
+  // Returns what was said after the wake word, or null when the wake word is not there.
+  const DEFAULT_WAKE = 'Hey chatbot';
+  const wakeWords = phrase => String(phrase || '').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+  function wakeProblem(phrase) {
+    const joined = wakeWords(phrase).join(' ');
+    if (joined.length < 3) return 'Use at least 3 letters.';
+    return joined.length > 30 ? 'Keep it under 30 letters.' : '';
+  }
+  function afterWake(heard, phrase = DEFAULT_WAKE) {
+    const words = wakeWords(phrase);
+    if (!words.length) return null;
+    // the built-in word is often heard as "chat bot" or "chatter bot"
+    const source = words.join(' ') === 'hey chatbot' ? 'hey[\\s,]*(?:chat|chatter)[\\s-]*bot' : words.join('[\\s,.-]*');
+    const match = String(heard || '').match(new RegExp(`(?<![\\p{L}\\p{N}])${source}(?![\\p{L}\\p{M}\\p{N}])[\\s,.!?]*(.*)$`, 'iu'));
     return match ? match[1].trim() : null;
+  }
+  // Ways of speaking. Some phone voices ignore pitch, so Deep also looks for a man's voice.
+  const STYLES = { natural: { pitch: 1, rate: 1 }, deep: { pitch: .55, rate: .92 }, calm: { pitch: .9, rate: .8 }, bright: { pitch: 1.3, rate: 1.08 } };
+  const DEFAULTS = { wakeWord: DEFAULT_WAKE, style: 'natural', voice: '', speed: 1, read: 'voice', listen: 'en-IN' };
+  function pickVoice(voices, prefs) {
+    const chosen = voices.find(voice => voice.name === prefs.voice);
+    if (chosen || prefs.style !== 'deep') return chosen || null;
+    return voices.find(voice => /^en/i.test(voice.lang) && /\bmale\b|david|ravi|daniel|george|rishi/i.test(voice.name)) || null;
   }
   function translateSource(draft, messages, me) {
     if (String(draft || '').trim()) return { text: draft.trim(), draft: true };
@@ -65,7 +84,7 @@
     }
     return [];
   }
-  if (typeof module !== 'undefined' && module.exports) module.exports = { afterWake, translateSource, command, findTargets };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { afterWake, wakeProblem, pickVoice, STYLES, translateSource, command, findTargets };
   if (typeof document === 'undefined') return;
 
   const find = selector => document.querySelector(selector);
@@ -73,6 +92,9 @@
   // The wake word choice belongs to one account, not to the whole device.
   const settingKey = () => 'chatterx-wake-' + (auth?.currentUser?.uid || '');
   const setting = () => { try { return localStorage.getItem(settingKey()) === 'on'; } catch { return false; } };
+  const prefsKey = () => 'chatterx-bot-' + (auth?.currentUser?.uid || '');
+  const prefs = () => { try { return { ...DEFAULTS, ...JSON.parse(localStorage.getItem(prefsKey()) || '{}') }; } catch { return { ...DEFAULTS }; } };
+  function savePrefs(change) { try { localStorage.setItem(prefsKey(), JSON.stringify({ ...prefs(), ...change })); } catch {} }
   let history = [], askTurn = 0, toolTurn = 0, pending = false, utterance = null, wake = null, dictation = null;
 
   async function request(body) {
@@ -96,9 +118,17 @@
     find('#botLog').append(node);
     node.scrollIntoView({ block: 'nearest' });
   }
+  function voiced(content) {
+    const speech = new SpeechSynthesisUtterance(content), mine = prefs(), style = STYLES[mine.style] || STYLES.natural;
+    const voice = pickVoice(speechSynthesis.getVoices?.() || [], mine);
+    if (voice) { speech.voice = voice; speech.lang = voice.lang; }
+    speech.pitch = style.pitch;
+    speech.rate = style.rate * (Number(mine.speed) || 1);
+    return speech;
+  }
   function speak(content) {
     if (!window.speechSynthesis || micBusy()) return orb('idle');
-    const speech = utterance = new SpeechSynthesisUtterance(content);
+    const speech = utterance = voiced(content);
     speech.onend = speech.onerror = () => { if (utterance === speech && find('#botDialog').dataset.state === 'speaking') orb('idle'); };
     orb('speaking');
     speechSynthesis.cancel(); speechSynthesis.speak(speech);
@@ -177,7 +207,8 @@
       pending = false;
       history = [...history, { role: 'user', text: question }, { role: 'assistant', text: answer }].slice(-8);
       bubble('assistant', answer);
-      if (byVoice) speak(answer); else orb('idle');
+      const read = prefs().read;
+      if (read === 'always' || (read === 'voice' && byVoice)) speak(answer); else orb('idle');
     } catch (error) {
       if (mine !== askTurn) return;
       pending = false;
@@ -188,7 +219,7 @@
   function openBot() {
     if (!auth?.currentUser) return;
     const dialog = find('#botDialog');
-    if (find('#botDrawer').open) find('#botDrawer').close();
+    ['#botDrawer', '#botSettings'].forEach(id => { if (find(id).open) find(id).close(); });
     if (!dialog.open) { orb('idle'); dialog.showModal(); }
   }
   function listen() {
@@ -198,7 +229,7 @@
     stopWake();
     window.speechSynthesis?.cancel();
     const recognition = dictation = new Recognition();
-    recognition.lang = navigator.language || 'en-IN';
+    recognition.lang = prefs().listen;
     recognition.onresult = event => ask(event.results[0][0].transcript, true);
     recognition.onerror = event => { if (event.error === 'not-allowed') bubble('problem', 'Allow the microphone to talk to me.'); };
     recognition.onend = () => { dictation = null; if (find('#botDialog').dataset.state === 'listening') orb('idle'); };
@@ -211,7 +242,7 @@
     utterance = null;
     window.speechSynthesis?.cancel();
   }
-  const closeAll = () => ['#botDialog', '#botDrawer'].forEach(id => { if (find(id).open) find(id).close(); });
+  const closeAll = () => ['#botDialog', '#botDrawer', '#botSettings'].forEach(id => { if (find(id).open) find(id).close(); });
   // Signing out or switching account: forget everything said to the bot.
   function reset() {
     closeAll(); closed(); toolTurn++; stopWake();
@@ -224,16 +255,16 @@
 
   /* ----- "hey chatbot" ----- */
   const micBusy = () => !!document.querySelector('#callOverlay:not(.hidden)') || window.activeVoiceRecorder?.state === 'recording' || window.capsuleRecorder?.state === 'recording';
-  const shouldWake = () => !!Recognition && setting() && !document.hidden && !dictation && !micBusy() && !!auth?.currentUser && !find('#botDialog').open;
+  const shouldWake = () => !!Recognition && setting() && !document.hidden && !dictation && !micBusy() && !!auth?.currentUser && !find('#botDialog').open && !find('#botSettings').open;
   function stopWake() { const old = wake; wake = null; old?.abort(); }
   function syncWake() {
     if (!shouldWake()) return stopWake();
     if (wake) return;
     const recognition = new Recognition();
     recognition.continuous = true;
-    recognition.lang = 'en-IN';
+    recognition.lang = prefs().listen;
     recognition.onresult = event => {
-      const question = afterWake(event.results[event.results.length - 1][0].transcript);
+      const question = afterWake(event.results[event.results.length - 1][0].transcript, prefs().wakeWord);
       if (question === null) return;
       stopWake();
       window.ChatterSounds?.play('bot-open');
@@ -243,7 +274,7 @@
     recognition.onerror = event => {
       if (event.error !== 'not-allowed' && event.error !== 'service-not-allowed') return;
       setWake(false);
-      toast('Allow the microphone to use “Hey chatbot”.');
+      toast(`Allow the microphone to use “${prefs().wakeWord}”.`);
     };
     recognition.onend = () => { if (wake === recognition) wake = null; };
     wake = recognition;
@@ -253,6 +284,45 @@
     try { localStorage.setItem(settingKey(), on ? 'on' : 'off'); } catch {}
     find('#wakeToggle').checked = on;
     syncWake();
+  }
+
+  /* ----- settings, opened from the glowing robot ----- */
+  function fillVoices() {
+    const list = find('#botVoice'), chosen = prefs().voice;
+    const voices = window.speechSynthesis?.getVoices?.() || [];
+    list.replaceChildren(new Option('Automatic', ''), ...voices.map(voice => new Option(`${voice.name} (${voice.lang})`, voice.name)));
+    list.value = voices.some(voice => voice.name === chosen) ? chosen : '';
+  }
+  function drawSettings() {
+    const mine = prefs();
+    find('#botWakeWord').value = mine.wakeWord;
+    find('#botWakeNote').textContent = Recognition ? `Say “${mine.wakeWord}” to wake me.` : 'Voice wake is not supported in this browser.';
+    document.querySelectorAll('[data-style]').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.style === mine.style)));
+    find('#botSpeed').value = mine.speed;
+    find('#botRead').value = mine.read;
+    find('#botListen').value = mine.listen;
+    find('#wakeToggle').checked = setting();
+    fillVoices();
+  }
+  function openSettings() {
+    if (!auth?.currentUser) return;
+    stopWake();
+    ['#botDialog', '#botDrawer'].forEach(id => { if (find(id).open) find(id).close(); });
+    drawSettings();
+    if (!find('#botSettings').open) find('#botSettings').showModal();
+  }
+  function saveWake() {
+    const word = find('#botWakeWord').value.trim().replace(/\s+/g, ' ');
+    const wrong = wakeProblem(word);
+    if (wrong) { find('#botWakeNote').textContent = wrong; return; }
+    savePrefs({ wakeWord: word });
+    find('#botWakeNote').textContent = `Saved. Say “${word}” to wake me.`;
+  }
+  function testVoice() {
+    if (!window.speechSynthesis) return toast('This browser cannot speak.');
+    if (micBusy()) return toast('Finish the call or recording first.');
+    speechSynthesis.cancel();
+    speechSynthesis.speak(voiced('Hi, I am Chatterbot. This is how I sound.'));
   }
 
   /* ----- side menu inside a chat ----- */
@@ -300,6 +370,12 @@
   const ACTIONS = {
     'chatbot-menu': openDrawer,
     'bot-open': openBot,
+    'bot-settings': openSettings,
+    'bot-settings-close': () => find('#botSettings').close(),
+    'bot-wake-save': saveWake,
+    'bot-style': event => { savePrefs({ style: event.target.closest('[data-style]').dataset.style }); drawSettings(); testVoice(); },
+    'bot-test': testVoice,
+    'bot-forget': () => { askTurn++; pending = false; history = []; find('#botLog').replaceChildren(); toast('Chatterbot chat cleared.'); },
     'bot-mic': listen,
     'bot-chip': event => ask(event.target.closest('[data-ask]').dataset.ask, false),
     'bot-close': () => find('#botDialog').close(),
@@ -342,6 +418,12 @@
       stopWake(); closeAll();
     }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
     window.ChatterBot = { reset };
+    find('#botSettings').addEventListener('close', () => window.speechSynthesis?.cancel());
+    find('#botWakeWord').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); saveWake(); } });
+    find('#botWakeWord').addEventListener('change', saveWake);
+    [['#botVoice', 'voice'], ['#botSpeed', 'speed'], ['#botRead', 'read'], ['#botListen', 'listen']]
+      .forEach(([id, key]) => find(id).addEventListener('change', () => { savePrefs({ [key]: find(id).value }); stopWake(); }));
+    window.speechSynthesis?.addEventListener?.('voiceschanged', fillVoices);
     const toggle = find('#wakeToggle');
     if (!Recognition) return find('#wakeCard').classList.add('hidden');
     toggle.checked = setting();
