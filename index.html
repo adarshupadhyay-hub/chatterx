@@ -26,6 +26,7 @@
   <link rel="stylesheet" href="scenes.css" />
   <link rel="stylesheet" href="cloud.css" />
   <link rel="stylesheet" href="taps.css" />
+  <link rel="stylesheet" href="bow.css" />
 </head>
 <body>
   <!-- Icon sprite -->
@@ -278,7 +279,7 @@
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-speaker"/></svg></span><div><strong>Button sounds</strong><p>A soft chime when you tap. Quiet during calls.</p></div></div><label class="toggle"><input id="soundToggle" type="checkbox" checked aria-label="Button sounds"><span></span></label></div>
           <div class="settings-card" id="wakeCard"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-bot"/></svg></span><div><strong>“Hey chatbot”</strong><p>Wake Chatterbot by voice while the app is open. Your browser may send what it hears to Google to turn it into text.</p></div></div><label class="toggle"><input id="wakeToggle" type="checkbox" aria-label="Wake Chatterbot by voice"><span></span></label></div>
           <div class="settings-card hidden" id="installCard"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-plus"/></svg></span><div><strong>Install ChatterX</strong><p>Open it from your home screen like any app.</p></div></div><button class="button-primary" type="button" data-action="install-app">Install</button></div>
-          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-moon"/></svg></span><div><strong>Appearance</strong><p>Dark or light.</p></div></div><div class="theme-picker"><button class="theme-option" data-theme="dark" aria-label="Dark theme"><svg class="ic"><use href="#i-moon"/></svg></button><button class="theme-option" data-theme="light" aria-label="Light theme"><svg class="ic"><use href="#i-sun"/></svg></button></div></div>
+          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-moon"/></svg></span><div><strong>Appearance</strong><p>Tap, or pull back and let go.</p></div></div><div class="bow-slot"><button type="button" id="appBow"></button></div><div class="theme-picker hidden"><button class="theme-option" data-theme="dark" aria-label="Dark theme"><svg class="ic"><use href="#i-moon"/></svg></button><button class="theme-option" data-theme="light" aria-label="Light theme"><svg class="ic"><use href="#i-sun"/></svg></button></div></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-globe"/></svg></span><div><strong>Public profile</strong><p>Show up in Discover and share Moments with everyone. When off, only friends see your Moments.</p></div></div><label class="toggle"><input id="publicToggle" type="checkbox" checked><span></span></label></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-logout"/></svg></span><div><strong>Account</strong><p>Sign out of ChatterX on this device.</p></div></div><button class="button-secondary" data-action="signout">Sign out</button></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-trash"/></svg></span><div><strong>Clear saved app data</strong><p>Remove cached data stored in this browser.</p></div></div><button class="text-button danger" data-action="reset">Reset</button></div>
@@ -395,6 +396,7 @@
   <script src="sounds.js" defer></script>
   <script src="extras.js" defer></script>
   <script src="login.js" defer></script>
+  <script src="bow.js" defer></script>
   <script src="app.js" defer></script>
   <script src="taps.js" defer></script>
   <script src="social.js" defer></script>

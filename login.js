@@ -1,4 +1,4 @@
-/* Sign-in card: one field at a time, a Sign in / Join switch, day and night, show password.
+/* Sign-in card: one field at a time, a Sign in / Join switch, show password.
    It only changes what is shown. app.js still does the signing in. */
 (function () {
   const stepsFor = signup => (signup ? ['name', 'email', 'password'] : ['email', 'password']);
@@ -35,11 +35,6 @@
     find('.auth-card').style.setProperty('--step', (at + 1) / steps.length);
     if (focus) input(steps[at]).focus();
   }
-  function setTheme(theme) {
-    try { localStorage.setItem(themeKey, theme); } catch {}
-    document.documentElement.dataset.theme = theme;
-  }
-
   document.addEventListener('DOMContentLoaded', () => {
     try { if (localStorage.getItem(themeKey) === 'dark') document.documentElement.dataset.theme = 'dark'; } catch {}
     // Runs before app.js sees the form, so an early step only moves on to the next field.
@@ -64,7 +59,6 @@
       .observe(find('#nameField'), { attributes: true, attributeFilter: ['class'] });
     find('#tabSignin').addEventListener('click', () => { if (signup()) find('#authModeToggle').click(); });
     find('#tabJoin').addEventListener('click', () => { if (!signup()) find('#authModeToggle').click(); });
-    find('#dayNight').addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
     find('#peek').addEventListener('click', () => {
       const field = find('#authPassword'), hidden = field.type === 'password';
       field.type = hidden ? 'text' : 'password';
