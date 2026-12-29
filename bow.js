@@ -41,10 +41,10 @@
     root.classList.add('inking');
     const change = document.startViewTransition(apply);
     change.ready.then(() => {
-      const grow = [0, .06, .1, .2, .34, .5, .72, 1];
+      const grow = [0, .07, .15, .25, .37, .52, .72, 1];
       root.animate(
         { clipPath: grow.map((g, i) => `path('${blob(x, y, 2 + full * g, i * .9)}')`) },
-        { duration: 1250, easing: 'cubic-bezier(.45,.05,.35,1)', fill: 'both', pseudoElement: '::view-transition-new(root)' });
+        { duration: 1900, easing: 'cubic-bezier(.35,.1,.65,.95)', fill: 'both', pseudoElement: '::view-transition-new(root)' });
     }).catch(() => {});
     return change.finished.catch(() => {}).then(() => root.classList.remove('inking'));
   }

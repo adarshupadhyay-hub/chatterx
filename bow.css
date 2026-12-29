@@ -5,7 +5,7 @@
 .bow-sky i { position: absolute; width: 22px; height: 9px; border-radius: 99px; background: #fff; right: 12px; top: 10px; box-shadow: -7px 3px 0 -1px #fff; transition: all .4s; }
 .bow-sky i:nth-child(2) { right: 26px; top: 26px; width: 16px; height: 7px; opacity: .85; }
 .bow-sky i:nth-child(3) { right: 6px; top: 27px; width: 9px; height: 5px; opacity: .7; }
-:root[data-theme="dark"] .bow-sky { background: linear-gradient(120deg, #3a2f73, #141a45 55%, #0b0f2b); box-shadow: inset 0 3px 10px rgba(0, 0, 0, .65), 0 4px 16px rgba(90, 80, 220, .3); }
+:root[data-theme="dark"] .bow-sky { background: linear-gradient(120deg, #5a49ad, #2a2c6e 55%, #171b48); box-shadow: inset 0 0 0 1.5px rgba(178, 170, 255, .75), inset 0 3px 10px rgba(0, 0, 0, .55), 0 0 18px rgba(125, 110, 255, .55); }
 :root[data-theme="dark"] .bow-sky i { width: 3px; height: 3px; right: 66px; top: 11px; box-shadow: 14px 17px 0 -.5px #fff, 24px 3px 0 0 #cfd8ff; }
 :root[data-theme="dark"] .bow-sky i:nth-child(2) { width: 2px; height: 2px; right: 72px; top: 28px; }
 :root[data-theme="dark"] .bow-sky i:nth-child(3) { width: 2px; height: 2px; right: 46px; top: 8px; box-shadow: none; }
@@ -22,7 +22,8 @@
 /* the sign-in corner leaves room to pull towards the edge */
 #dayNight.bow-switch { position: absolute; top: max(18px, env(safe-area-inset-top)); right: 62px; z-index: 2; width: 92px; height: 42px; border-radius: 99px; box-shadow: none; }
 #dayNight.bow-switch::before { content: none; }
-.bow-slot { margin-right: 44px; }
+.settings-card.bow-card { flex-wrap: wrap; }
+.bow-slot { flex-basis: 100%; display: flex; justify-content: center; padding: 14px 0 6px; }
 .theme-picker.hidden { display: none; }
 
 /* the new theme is painted over the old one through the ink shape */
