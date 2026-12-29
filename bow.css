@@ -1,19 +1,23 @@
-/* Sun and moon slingshot switch, and the ink that follows it */
+/* Sun and moon rubber switch, and the ink that follows it */
 .bow-switch { position: relative; flex: none; width: 92px; height: 42px; padding: 0; border: 0; border-radius: 99px; touch-action: none; cursor: grab; overflow: visible; user-select: none; -webkit-tap-highlight-color: transparent; --pull: 0; }
 .bow-switch.drawing { cursor: grabbing; }
-.bow-sky { position: absolute; inset: 0; border-radius: 99px; overflow: hidden; background: linear-gradient(120deg, #8fd0ff, #d7eeff 60%, #fff0c9); box-shadow: inset 0 3px 9px rgba(20, 50, 110, .28), 0 4px 14px rgba(45, 90, 170, .2); transition: background .3s; }
+.bow-rubber { position: absolute; inset: 0; width: 92px; height: 42px; overflow: visible; pointer-events: none; filter: drop-shadow(0 4px 8px rgba(45, 90, 170, .28)); }
+.bow-rubber path { stroke: rgba(70, 120, 200, .35); stroke-width: 1.5; }
+.bow-rubber stop:nth-child(1) { stop-color: #8fd0ff; }
+.bow-rubber stop:nth-child(2) { stop-color: #d7eeff; }
+.bow-rubber stop:nth-child(3) { stop-color: #fff0c9; }
+.bow-sky { position: absolute; inset: 0; border-radius: 99px; overflow: hidden; pointer-events: none; }
 .bow-sky i { position: absolute; width: 22px; height: 9px; border-radius: 99px; background: #fff; right: 12px; top: 10px; box-shadow: -7px 3px 0 -1px #fff; transition: all .4s; }
 .bow-sky i:nth-child(2) { right: 26px; top: 26px; width: 16px; height: 7px; opacity: .85; }
 .bow-sky i:nth-child(3) { right: 6px; top: 27px; width: 9px; height: 5px; opacity: .7; }
-:root[data-theme="dark"] .bow-sky { background: linear-gradient(120deg, #5a49ad, #2a2c6e 55%, #171b48); box-shadow: inset 0 0 0 1.5px rgba(178, 170, 255, .75), inset 0 3px 10px rgba(0, 0, 0, .55), 0 0 18px rgba(125, 110, 255, .55); }
+:root[data-theme="dark"] .bow-rubber { filter: drop-shadow(0 0 9px rgba(125, 110, 255, .6)); }
+:root[data-theme="dark"] .bow-rubber path { stroke: rgba(178, 170, 255, .8); }
+:root[data-theme="dark"] .bow-rubber stop:nth-child(1) { stop-color: #5a49ad; }
+:root[data-theme="dark"] .bow-rubber stop:nth-child(2) { stop-color: #2a2c6e; }
+:root[data-theme="dark"] .bow-rubber stop:nth-child(3) { stop-color: #171b48; }
 :root[data-theme="dark"] .bow-sky i { width: 3px; height: 3px; right: 66px; top: 11px; box-shadow: 14px 17px 0 -.5px #fff, 24px 3px 0 0 #cfd8ff; }
 :root[data-theme="dark"] .bow-sky i:nth-child(2) { width: 2px; height: 2px; right: 72px; top: 28px; }
 :root[data-theme="dark"] .bow-sky i:nth-child(3) { width: 2px; height: 2px; right: 46px; top: 8px; box-shadow: none; }
-.bow-string { position: absolute; inset: 0; width: 92px; height: 42px; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
-.bow-string .limb { stroke: #c8791f; stroke-width: 3.5; }
-.bow-string .cord { stroke: #3d63dd; stroke-width: calc(2.6px - var(--pull) * 1.2px); }
-:root[data-theme="dark"] .bow-string .limb { stroke: #9a8cff; }
-:root[data-theme="dark"] .bow-string .cord { stroke: #e5e9ff; }
 .bow-knob { position: absolute; top: 4px; left: 4px; width: 34px; height: 34px; pointer-events: none; }
 .bow-knob b { position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #fff6c2, #ffc83d 55%, #ff9a1f); box-shadow: 0 0 calc(10px + var(--pull) * 18px) calc(2px + var(--pull) * 5px) rgba(255, 180, 40, .6); transition: background .35s, box-shadow .2s, transform .5s var(--spring, ease); }
 :root[data-theme="dark"] .bow-knob b { background: radial-gradient(circle at 34% 30%, #fff, #d9e1ff 60%, #a9b6ea); box-shadow: 0 0 calc(10px + var(--pull) * 18px) calc(1px + var(--pull) * 5px) rgba(160, 175, 255, .55); transform: rotate(-30deg); }
