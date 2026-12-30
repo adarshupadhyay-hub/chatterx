@@ -433,7 +433,9 @@ function drawMessages(stick = true) {
     prev = message;
   });
   if (html && typeof typingMarkup === 'function') html += typingMarkup(chat);
-  $('#messageStream').innerHTML = html || '<div class="message-empty"><span>👋</span><p>This is the beginning of something good.<br>Say hello!</p></div>';
+  const olderButton = chat.cloud && chat.messages?.length && !chat.atStart
+    ? '<button type="button" class="load-older" data-action="load-older">Load older messages</button>' : '';
+  $('#messageStream').innerHTML = olderButton + (html || '<div class="message-empty"><span>👋</span><p>This is the beginning of something good.<br>Say hello!</p></div>');
   window.ChatterExtras?.afterDraw(chat);
   if ((stick || nearBottom) && !area.querySelector('.searching')) area.scrollTop = area.scrollHeight;
   restoreInput?.();
@@ -442,7 +444,12 @@ function drawMessages(stick = true) {
 function showChat(id) {
   const chat = getChat(id);
   if (!chat) return;
-  if (selectedId !== chat.id) window.ChatterExtras?.closeSearch();
+  if (selectedId !== chat.id) {
+    window.ChatterExtras?.closeSearch();
+    // Older pages belong to the chat that loaded them. Start fresh on a new chat.
+    chat.olderMessages = [];
+    chat.atStart = false;
+  }
   selectedId = chat.id;
   markRead(chat);
   $('#activeChat').classList.remove('hidden');
@@ -488,6 +495,7 @@ function closeChat() {
   else { hideChat(); drawChats(); }
 }
 
+const HISTORY_PAGE = 50; // how many older messages one tap loads
 function listenToMessages(chat) {
   const id = chat.id;
   let initial = true; // the first snapshot of each listener is history, not news
@@ -495,7 +503,15 @@ function listenToMessages(chat) {
     const target = getChat(id);
     if (!target) return;
     const before = (target.messages || []).length;
-    target.messages = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    const fresh = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    const older = target.olderMessages || [];
+    if (older.length) {
+      const seen = new Set(fresh.map(message => message.id));
+      target.messages = [...older.filter(message => !seen.has(message.id)), ...fresh];
+    } else {
+      target.messages = fresh;
+    }
+    if (snapshot.size < 200) target.atStart = true;
     if (selectedId === id) {
       const last = target.messages[target.messages.length - 1];
       if (last && last.senderId !== ME() && !window.Safety?.hidden(last.senderId) && !snapshot.metadata.fromCache && document.hidden === false && snapshot.docChanges().some(c => c.type === 'added' && c.doc.id === last.id) && target._loaded) chime();
@@ -512,6 +528,42 @@ function listenToMessages(chat) {
     console.error('Could not load messages:', error);
     toast('Messages could not load. Check Firestore rules.');
   });
+}
+
+// Loads the page of messages before the oldest one on screen.
+async function loadOlderMessages() {
+  const chat = getChat();
+  if (!chat || !chat.cloud || !db || chat._loadingOlder) return;
+  const oldest = (chat.messages || []).find(message => message.createdAt);
+  if (!oldest) return;
+  const area = $('#messagesArea');
+  const button = area.querySelector('[data-action="load-older"]');
+  if (button) { button.disabled = true; button.textContent = 'Loading…'; }
+  const previousHeight = area.scrollHeight;
+  const previousTop = area.scrollTop;
+  chat._loadingOlder = true;
+  try {
+    const snapshot = await db.collection('chats').doc(chat.firestoreId).collection('messages')
+      .orderBy('createdAt').endBefore(oldest.createdAt).limitToLast(HISTORY_PAGE).get();
+    const loaded = (chat.messages || []).map(message => message.id);
+    const known = new Set(loaded);
+    const rows = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter(message => !known.has(message.id));
+    chat.olderMessages = [...rows, ...(chat.olderMessages || [])];
+    chat.messages = [...rows, ...(chat.messages || [])];
+    if (snapshot.size < HISTORY_PAGE) chat.atStart = true;
+    if (selectedId === chat.id) {
+      drawMessages(false);
+      // Keep the reader where they were after the new rows come in above.
+      area.scrollTop = area.scrollHeight - previousHeight + previousTop;
+    }
+  } catch (error) {
+    console.error('Could not load older messages:', error);
+    toast('Older messages could not load.');
+  } finally {
+    chat._loadingOlder = false;
+    const again = area.querySelector('[data-action="load-older"]');
+    if (again) { again.disabled = false; again.textContent = 'Load older messages'; }
+  }
 }
 
 function watchPresence(chat) {
@@ -1191,6 +1243,7 @@ async function handleAction(action, button) {
       return;
     }
     case 'open-mystery': return openMystery(id);
+    case 'load-older': return loadOlderMessages();
     case 'play-pulse': {
       const pattern = (button.dataset.pattern || '').split(',').map(Number).filter(Boolean);
       button.classList.add('playing');
