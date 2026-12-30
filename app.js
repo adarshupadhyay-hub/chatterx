@@ -1382,9 +1382,19 @@ function initEvents() {
   });
 }
 
+/* ---------- offline banner ---------- */
+function updateOfflineBanner() {
+  const banner = $('#offlineBanner');
+  if (!banner) return;
+  banner.hidden = navigator.onLine !== false;
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   try {
     initEvents();
+    updateOfflineBanner();
+    window.addEventListener('online', updateOfflineBanner);
+    window.addEventListener('offline', updateOfflineBanner);
     startAuthentication();
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
   } catch (error) {

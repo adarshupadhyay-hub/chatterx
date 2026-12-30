@@ -147,3 +147,14 @@ button.bot-orb.big { border: 0; padding: 0; cursor: pointer; }
   font-size: 13px; font-weight: 700; box-shadow: 0 4px 14px rgba(2, 6, 23, .12);
 }
 .load-older:hover { background: var(--surface-2); }
+
+/* Offline banner */
+.offline-banner {
+  position: fixed; left: 50%; top: calc(10px + env(safe-area-inset-top)); transform: translateX(-50%);
+  z-index: 120; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px);
+  padding: 8px 16px; border-radius: 999px; background: #2b2440; color: #fff;
+  font-size: 13px; font-weight: 700; text-align: center; box-shadow: 0 8px 24px rgba(2, 6, 23, .3);
+  pointer-events: none;
+}
+.offline-banner::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
+.offline-banner[hidden] { display: none; }
