@@ -268,13 +268,37 @@ function drawDiscover() {
   if (grid) grid.innerHTML = (state.suggestions || []).filter(p => !window.Safety?.hidden(p.id) && !state.people.some(f => f.id === p.id) && !(state.requests || []).some(r => r.from === p.id)).map(personCard).join('') || `<div class="empty-note"><span class="empty-ic">${icon('users')}</span><strong>No new people to show</strong><p>Search by name or Friend ID, or share your own ID.</p></div>`;
   const results = state.searchResults?.filter(p => !window.Safety?.hidden(p.id));
   $('#searchResultsSection')?.classList.toggle('hidden', !results);
-  if (results) $('#searchResults').innerHTML = results.map(personCard).join('') || '<div class="empty-note"><strong>No public profile found</strong><p>Check the Friend ID or name and try again.</p></div>';
+  if (results) $('#searchResults').innerHTML = results.map(personCard).join('') || '<div class="empty-note"><strong>No public profile found</strong><p>Only people with a public profile can be found. If you know their Friend ID (CX-XXXXXX), search that instead.</p></div>';
   const sig = publicMoments.filter(m => !window.Safety?.hidden(m.authorId)).map(m => m.id + photoOf(m.authorId)).join('|');
   if (sig !== discoverSig) { discoverSig = sig; drawDiscoverMoments(); }
+}
+// Walks through public profiles a page at a time, so a common name still matches
+// beyond the first page. Stops as soon as there are enough people to show.
+const SEARCH_PAGE = 300, SEARCH_PAGES = 6, SEARCH_RESULTS = 12;
+async function findPeopleByName(query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const found = [];
+  let cursor = null;
+  for (let page = 0; page < SEARCH_PAGES; page++) {
+    let ref = db.collection('users').where('isPublic', '==', true).limit(SEARCH_PAGE);
+    if (cursor) ref = ref.startAfter(cursor);
+    const snap = await ref.get();
+    if (!snap.size) break;
+    cursor = snap.docs[snap.docs.length - 1];
+    for (const doc of snap.docs) {
+      if (doc.id === ME()) continue;
+      const name = String(doc.data().name || '').toLowerCase();
+      if (words.every(word => name.includes(word))) found.push({ id: doc.id, ...doc.data() });
+    }
+    if (found.length >= SEARCH_RESULTS) break;
+  }
+  return found.slice(0, SEARCH_RESULTS);
 }
 async function searchPeople() {
   const query = $('#peopleSearch').value.trim();
   if (!query) return toast('Enter a name or Friend ID.');
+  const button = $('#peopleSearchButton');
+  if (button) button.disabled = true;
   try {
     let found = [];
     if (/^CX-[A-HJ-NP-Z2-9]{6}$/i.test(query)) {
@@ -284,8 +308,7 @@ async function searchPeople() {
         if (profile.exists && profile.data().isPublic !== false) found = [{ id: profile.id, ...profile.data() }];
       }
     } else {
-      const snap = await db.collection('users').where('isPublic', '==', true).limit(60).get();
-      found = snap.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter(p => p.id !== ME() && (p.name || '').toLowerCase().includes(query.toLowerCase())).slice(0, 12);
+      found = await findPeopleByName(query);
     }
     found.forEach(p => profiles.set(p.id, { ...(profiles.get(p.id) || {}), ...p }));
     state.searchResults = found;
@@ -293,6 +316,8 @@ async function searchPeople() {
   } catch (error) {
     console.error(error);
     toast('Could not search right now. Check your connection and Firestore rules.');
+  } finally {
+    if (button) button.disabled = false;
   }
 }
 
