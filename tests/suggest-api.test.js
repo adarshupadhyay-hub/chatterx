@@ -8,10 +8,23 @@ function res() {
     json(b) { this.body = b; return this; }, end() { return this; } };
 }
 let sent;
-function fake({ auth = 200, groq = 200, content = 'Sure!\nSounds good\nMaybe later' } = {}) {
+function fake({ auth = 200, groq = 200, content = 'Sure!\nSounds good\nMaybe later', used = 0 } = {}) {
   sent = null;
+  const store = used ? { suggest: { start: Date.now(), count: used } } : {};
   global.fetch = async (url, options) => {
     if (url.includes('identitytoolkit')) return { ok: auth === 200, status: auth, json: async () => ({ users: [{ localId: 'u1' }] }) };
+    if (url.includes('firestore.googleapis.com')) {
+      const feature = (url.match(/fieldPaths=(\w+)/) || [])[1];
+      if (options?.method === 'PATCH') {
+        const fields = JSON.parse(options.body).fields[feature].mapValue.fields;
+        store[feature] = { start: Number(fields.start.integerValue), count: Number(fields.count.integerValue) };
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      const row = store[feature];
+      if (!row) return { ok: false, status: 404, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ fields: { [feature]: { mapValue: { fields: {
+        start: { integerValue: String(row.start) }, count: { integerValue: String(row.count) } } } } } }) };
+    }
     sent = JSON.parse(options.body);
     return { ok: groq === 200, status: groq, json: async () => ({ choices: [{ message: { content } }] }) };
   };
@@ -46,6 +59,13 @@ test('sends only the last 10, each cut to 500 characters', async () => {
   assert.equal(lines.length, 10);
   assert.ok(lines[0].startsWith('Friend: m4 '));
   assert.equal(lines[0].length, 'Friend: '.length + 500);
+});
+test('stops one person after 20 asks in 10 minutes, and counts each ask', async () => {
+  await call();
+  assert.ok(sent);
+  fake({ used: 20 });
+  assert.equal((await call()).code, 429);
+  assert.equal(sent, null);
 });
 test('passes on the limit, reports a missing key', async () => {
   fake({ groq: 429 });

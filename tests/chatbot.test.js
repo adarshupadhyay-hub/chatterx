@@ -4,10 +4,23 @@ const handler = require('../api/chatbot.js');
 const bot = require('../chatbot.js');
 
 let sent;
-function fake({ auth = 200, groq = 200, content = ' Hi there ' } = {}) {
+function fake({ auth = 200, groq = 200, content = ' Hi there ', used = 0 } = {}) {
   sent = null;
+  const store = used ? { chatbot: { start: Date.now(), count: used } } : {};
   global.fetch = async (url, options) => {
-    if (url.includes('identitytoolkit')) return { ok: auth === 200, json: async () => ({ users: [{}] }) };
+    if (url.includes('identitytoolkit')) return { ok: auth === 200, status: auth, json: async () => ({ users: [{ localId: 'u1' }] }) };
+    if (url.includes('firestore.googleapis.com')) {
+      const feature = (url.match(/fieldPaths=(\w+)/) || [])[1];
+      if (options?.method === 'PATCH') {
+        const fields = JSON.parse(options.body).fields[feature].mapValue.fields;
+        store[feature] = { start: Number(fields.start.integerValue), count: Number(fields.count.integerValue) };
+        return { ok: true, status: 200, json: async () => ({}) };
+      }
+      const row = store[feature];
+      if (!row) return { ok: false, status: 404, json: async () => ({}) };
+      return { ok: true, status: 200, json: async () => ({ fields: { [feature]: { mapValue: { fields: {
+        start: { integerValue: String(row.start) }, count: { integerValue: String(row.count) } } } } } }) };
+    }
     sent = JSON.parse(options.body);
     return { ok: groq === 200, status: groq, json: async () => ({ choices: [{ message: { content } }] }) };
   };
@@ -42,6 +55,13 @@ test('translate, improve and summarise each have their own instructions', async 
   assert.match(sent.messages[0].content, /Rewrite/);
   await call({ mode: 'summarize', messages: [{ mine: true, text: 'see you' }] });
   assert.equal(sent.messages[1].content, 'Me: see you');
+});
+test('stops one person after 40 questions in 10 minutes', async () => {
+  await call({ mode: 'ask', text: 'hi' });
+  assert.ok(sent);
+  fake({ used: 40 });
+  assert.equal((await call({ mode: 'ask', text: 'hi' })).code, 429);
+  assert.equal(sent, null);
 });
 test('rejects bad requests and reports limits', async () => {
   assert.equal((await call({ mode: 'nope', text: 'x' })).code, 400);

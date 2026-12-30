@@ -14,7 +14,10 @@ async function ask(groq) {
   const real = global.fetch, sent = [];
   process.env.GROQ_API_KEY = 'x';
   global.fetch = async (url, options) => {
-    if (url.includes('identitytoolkit')) return { ok: true, json: async () => ({ users: [{}] }) };
+    if (url.includes('identitytoolkit')) return { ok: true, json: async () => ({ users: [{ localId: 'u1' }] }) };
+    if (url.includes('firestore.googleapis.com')) return options?.method === 'PATCH'
+      ? { ok: true, status: 200, json: async () => ({}) }
+      : { ok: false, status: 404, json: async () => ({}) };
     sent.push(JSON.parse(options.body));
     return groq(sent.length);
   };

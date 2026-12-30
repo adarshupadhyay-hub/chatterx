@@ -139,3 +139,11 @@ button:not(:disabled):not(.planet):active { transform: scale(.91); transition-du
 #botSpeed { display: block; width: 100%; margin-top: 8px; accent-color: var(--primary); }
 button.bot-orb.big { border: 0; padding: 0; cursor: pointer; }
 .bot-hint { margin-top: -4px; font-size: 12px; color: var(--muted); }
+
+/* Load older messages */
+.load-older {
+  display: block; margin: 12px auto 8px; padding: 8px 16px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--text);
+  font-size: 13px; font-weight: 700; box-shadow: 0 4px 14px rgba(2, 6, 23, .12);
+}
+.load-older:hover { background: var(--surface-2); }
