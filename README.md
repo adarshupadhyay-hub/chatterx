@@ -32,6 +32,7 @@ ChatterX is a social chat app that runs in the browser. It is built with plain H
 - A pleasant sound for each button
 - Browser notifications while the app is open
 - Can be added to your home screen
+- Works offline: the saved chat list and an offline banner show when the connection is lost
 
 ## Tech stack
 
@@ -147,7 +148,7 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 | `media-config.js` | Cloudinary settings |
 | `tests/` | Automated tests (`node --test tests/*.test.js`) |
 | `firestore.rules` | Database security rules |
-| `sw.js` | Handles notification clicks |
+| `sw.js` | Offline app shell and notification clicks |
 | `manifest.webmanifest`, `icon.svg` | Home screen install |
 
 ## Known limitations
@@ -157,4 +158,4 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 - Phone browsers cannot share the screen, and only some let you switch the speaker.
 - Group calls connect every member directly, so large groups need a fast connection.
 - Uploads are limited to 25 MB per file.
-- There is no offline mode.
+- Offline, ChatterX opens from the saved copy on your device and shows your saved chat list. You cannot open chats or send messages until you are back online.

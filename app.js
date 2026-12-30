@@ -189,7 +189,7 @@ function redrawAll() {
 function save() {
   if (!state || !currentUser) return;
   try {
-    const copy = { ...state, conversations: state.conversations.map(({ messages, ...rest }) => rest) };
+    const copy = { ...state, conversations: state.conversations.map(({ messages, unsent, ...rest }) => rest) };
     localStorage.setItem(`chatterx-state-${currentUser.uid}`, JSON.stringify(copy));
   } catch (error) {
     console.warn('Could not save app data:', error);
@@ -209,6 +209,8 @@ function stopSubscriptions() {
 function restoreState(user) {
   stopSubscriptions();
   currentUser = user;
+  try { localStorage.setItem('chatterx-last-uid', user.uid); } catch {}
+  $('#offlineScreen')?.classList.add('hidden');
   profiles.clear();
   selectedId = null;
   let saved = null;
@@ -292,6 +294,10 @@ function updateBadges() {
   badge.textContent = requests; badge.classList.toggle('hidden', !requests);
   $('#bnDiscoverDot').classList.toggle('hidden', !requests);
   document.title = unread ? `(${unread}) ChatterX` : 'ChatterX — Free chat app with voice and video calls';
+  try {
+    if (unread && navigator.setAppBadge) navigator.setAppBadge(unread).catch(() => {});
+    else if (!unread && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+  } catch {}
 }
 
 function listenChats() {
@@ -433,6 +439,13 @@ function drawMessages(stick = true) {
     prev = message;
   });
   if (html && typeof typingMarkup === 'function') html += typingMarkup(chat);
+  (chat.unsent || []).forEach(item => {
+    const text = item.text ? `<span class="message-text">${esc(item.text).replace(/\n/g, '<br>')}</span>` : '';
+    const media = renderMedia(item.media?.url || '', item.media?.type || '');
+    const pulse = item.kind === 'pulse' ? '<span class="message-text">Pulse</span>' : '';
+    const stateText = item._sending ? 'Sending…' : 'Not sent';
+    html += `<div class="message-row mine failed" data-unsent-id="${esc(item.localId)}"><div class="message-col"><div class="message-bubble">${text}${media}${pulse}<span class="message-meta">${stateText}</span></div><button type="button" class="retry-send" data-action="retry-message" data-id="${esc(item.localId)}"${item._sending ? ' disabled' : ''}>${icon('refresh')} ${item._sending ? 'Sending…' : 'Try again'}</button></div></div>`;
+  });
   const olderButton = chat.cloud && chat.messages?.length && !chat.atStart
     ? '<button type="button" class="load-older" data-action="load-older">Load older messages</button>' : '';
   $('#messageStream').innerHTML = olderButton + (html || '<div class="message-empty"><span>👋</span><p>This is the beginning of something good.<br>Say hello!</p></div>');
@@ -591,16 +604,51 @@ function startPresence() {
 function formatClock() {
   return new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
+async function deliverMessage(chat, item) {
+  await db.collection('chats').doc(chat.firestoreId).collection('messages').add({
+    text: item.text, from: 'me', senderId: ME(), senderName: state.name, time: item.time,
+    mediaUrl: item.media?.url || '', mediaType: item.media?.type || '', reply: item.reply || '',
+    messageKind: item.kind || '',
+    ...(item.pulsePattern ? { pulsePattern: item.pulsePattern } : {}),
+    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+  await db.collection('chats').doc(chat.firestoreId).update({
+    lastMessage: item.text || (item.media ? (item.media.type === 'audio' ? '🎤 Voice message' : item.media.type === 'video' ? '🎬 Video' : '📷 Photo') : '💓 Sent a pulse'),
+    lastSenderId: ME(),
+    updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+  });
+}
+function addUnsent(chat, item) {
+  chat.unsent = [...(chat.unsent || []), item].slice(-10);
+  if (selectedId === chat.id) drawMessages();
+}
+async function retryUnsent(chat, localId) {
+  const item = (chat.unsent || []).find(entry => entry.localId === localId);
+  if (!item || item._sending) return;
+  item._sending = true;
+  if (selectedId === chat.id) drawMessages(false);
+  try {
+    await deliverMessage(chat, item);
+    chat.unsent = (chat.unsent || []).filter(entry => entry.localId !== localId);
+    if (!item.kind || item.kind === 'text') updateMessageCount();
+    if (typeof orbitRecordSent === 'function') orbitRecordSent(chat);
+    if (selectedId === chat.id) drawMessages();
+    toast('Message sent ✨');
+  } catch (error) {
+    console.error(error);
+    item._sending = false;
+    if (selectedId === chat.id) drawMessages(false);
+    toast('Still not sent. Check your connection, then try again.');
+  }
+}
 async function sendMessage({ text = '', media = null, kind = '', pulsePattern = null } = {}) {
   const chat = getChat();
   if (!chat || !chat.cloud) return toast('Choose a conversation first.');
   text = text.trim();
   if (!text && !media && kind !== 'pulse') return;
-  const message = {
-    text, from: 'me', senderId: ME(), senderName: state.name, time: formatClock(),
-    mediaUrl: media?.url || '', mediaType: media?.type || '', reply: pendingReply, messageKind: kind || '',
-    ...(pulsePattern ? { pulsePattern } : {}),
-    createdAt: firebase.firestore.FieldValue.serverTimestamp()
+  const item = {
+    localId: `u${Date.now()}${Math.random().toString(36).slice(2, 7)}`,
+    text, media, kind, pulsePattern, reply: pendingReply, time: formatClock()
   };
   const previousReply = pendingReply;
   pendingReply = '';
@@ -609,19 +657,15 @@ async function sendMessage({ text = '', media = null, kind = '', pulsePattern = 
   const previousText = input.value;
   if (!media) { input.value = ''; autosize(); }
   try {
-    await db.collection('chats').doc(chat.firestoreId).collection('messages').add(message);
-    await db.collection('chats').doc(chat.firestoreId).update({
-      lastMessage: text || (media ? (media.type === 'audio' ? '🎤 Voice message' : media.type === 'video' ? '🎬 Video' : '📷 Photo') : '💓 Sent a pulse'),
-      lastSenderId: ME(),
-      updatedAt: firebase.firestore.FieldValue.serverTimestamp()
-    });
+    await deliverMessage(chat, item);
     if (!kind || kind === 'text') updateMessageCount();
     if (typeof orbitRecordSent === 'function') orbitRecordSent(chat);
   } catch (error) {
     console.error(error);
     if (!media) input.value = previousText;
     pendingReply = previousReply;
-    toast('Message was not sent. Check your connection and Firestore rules.');
+    addUnsent(chat, item);
+    toast('Message was not sent. Tap Try again.');
   }
 }
 // Leaves a "missed call" note in the chat when nobody answered.
@@ -1243,6 +1287,11 @@ async function handleAction(action, button) {
       return;
     }
     case 'open-mystery': return openMystery(id);
+    case 'retry-message': {
+      const chat = getChat();
+      if (chat) retryUnsent(chat, id);
+      return;
+    }
     case 'load-older': return loadOlderMessages();
     case 'play-pulse': {
       const pattern = (button.dataset.pattern || '').split(',').map(Number).filter(Boolean);
@@ -1372,6 +1421,7 @@ function initEvents() {
       else { hideChat(); drawChats(); }
     }
   });
+  $('#offlineRetry')?.addEventListener('click', () => location.reload());
   document.addEventListener('keydown', event => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
@@ -1382,18 +1432,46 @@ function initEvents() {
   });
 }
 
-/* ---------- offline banner ---------- */
+/* ---------- offline banner and page ---------- */
 function updateOfflineBanner() {
   const banner = $('#offlineBanner');
   if (!banner) return;
-  banner.hidden = navigator.onLine !== false;
+  const offlinePage = !$('#offlineScreen')?.classList.contains('hidden');
+  banner.hidden = navigator.onLine !== false || offlinePage;
+}
+function cachedChats() {
+  try {
+    const uid = localStorage.getItem('chatterx-last-uid');
+    if (!uid) return null;
+    const saved = JSON.parse(localStorage.getItem(`chatterx-state-${uid}`) || 'null');
+    return { uid, chats: Array.isArray(saved?.conversations) ? saved.conversations : [] };
+  } catch { return null; }
+}
+function drawOfflinePage() {
+  const screen = $('#offlineScreen'), list = $('#offlineChats');
+  if (!screen || !list || navigator.onLine !== false) return;
+  const cached = cachedChats();
+  if (!cached) return;
+  const rows = cached.chats.slice().sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 30).map(chat => {
+    const title = chat.group ? (chat.groupName || 'Group') : (chat.memberNames?.[chat.otherId] || 'Chat');
+    const preview = chat.lastMessage ? `${chat.lastSenderId === cached.uid ? 'You: ' : ''}${chat.lastMessage}` : 'No messages yet';
+    const face = chat.group ? `<span class="avatar group">${icon('users')}</span>` : avatar(title, '');
+    return `<div class="offline-chat">${face}<span class="offline-chat-copy"><strong>${esc(title)}</strong><small>${esc(preview)}</small></span>${chat.updatedAt ? `<time>${esc(shortTime(chat.updatedAt))}</time>` : ''}</div>`;
+  }).join('');
+  list.innerHTML = rows || '<p class="offline-empty">No chats are saved on this device yet.</p>';
+  screen.classList.remove('hidden');
+  updateOfflineBanner();
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   try {
     initEvents();
     updateOfflineBanner();
-    window.addEventListener('online', updateOfflineBanner);
+    drawOfflinePage();
+    window.addEventListener('online', () => {
+      updateOfflineBanner();
+      if (!$('#offlineScreen')?.classList.contains('hidden')) location.reload();
+    });
     window.addEventListener('offline', updateOfflineBanner);
     startAuthentication();
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});

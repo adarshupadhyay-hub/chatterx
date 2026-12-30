@@ -158,3 +158,26 @@ button.bot-orb.big { border: 0; padding: 0; cursor: pointer; }
 }
 .offline-banner::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); }
 .offline-banner[hidden] { display: none; }
+
+/* Failed messages */
+.message-row.failed .message-bubble { opacity: .7; }
+.retry-send { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--text); font-size: 12px; font-weight: 700; cursor: pointer; }
+.retry-send .ic { width: 14px; height: 14px; }
+.retry-send:hover { background: var(--surface-2); }
+.retry-send:disabled { opacity: .6; cursor: default; }
+
+/* Offline page */
+.offline-screen { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; background: var(--bg); overflow-y: auto; }
+.offline-screen.hidden { display: none; }
+.offline-card { width: min(420px, 100%); padding: 24px; border-radius: 28px; border: 1px solid var(--line); background: var(--surface); box-shadow: var(--shadow); text-align: center; }
+.offline-card h1 { margin: 12px 0 6px; font-family: var(--font-h); font-size: 24px; }
+.offline-card > p { margin: 0 0 16px; color: var(--muted); font-size: 14px; }
+.offline-mark { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--surface-2); color: var(--primary); }
+.offline-mark .ic { width: 26px; height: 26px; }
+.offline-chats { display: grid; gap: 6px; margin-bottom: 18px; max-height: 50vh; overflow-y: auto; text-align: left; }
+.offline-chat { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 16px; background: var(--surface-2); }
+.offline-chat-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.offline-chat-copy strong, .offline-chat-copy small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.offline-chat-copy small, .offline-chat time { color: var(--muted); font-size: 12px; }
+.offline-chat time { flex: none; }
+.offline-empty { margin: 0; color: var(--muted); font-size: 14px; text-align: center; }

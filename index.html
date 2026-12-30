@@ -30,6 +30,15 @@
 </head>
 <body>
   <div class="offline-banner" id="offlineBanner" role="status" aria-live="polite" hidden>You are offline. Messages will send when you are back online.</div>
+  <section class="offline-screen hidden" id="offlineScreen" aria-label="Offline">
+    <div class="offline-card">
+      <span class="offline-mark" aria-hidden="true"><svg class="ic"><use href="#i-send"/></svg></span>
+      <h1>You are offline</h1>
+      <p>Your chat list is saved on this device. Open ChatterX again when you are back online.</p>
+      <div class="offline-chats" id="offlineChats"></div>
+      <button type="button" class="button-primary" id="offlineRetry">Try again</button>
+    </div>
+  </section>
   <!-- Icon sprite -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
     <defs>
