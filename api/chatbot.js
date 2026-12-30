@@ -1,5 +1,6 @@
 /* ChatterX Chatterbot (Vercel function). The Groq key stays on the server. */
-const FIREBASE_WEB_KEY = 'AIzaSyCzrz9vFZCg0tiiNWsRMCn5GRuiumlN9qY'; // public key, same as app.js
+const { userOf, countUse, waitText } = require('./_limit.js');
+const LIMIT = 40; // questions for one person in 10 minutes
 const LANGUAGES = ['English', 'Hindi', 'Bengali', 'Marathi', 'Tamil', 'Telugu', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi', 'Urdu', 'Spanish', 'French', 'German', 'Japanese', 'Arabic'];
 const BEST = { model: 'openai/gpt-oss-120b', reasoning_effort: 'medium', max_completion_tokens: 2500 };
 const FAST = { model: 'openai/gpt-oss-20b', reasoning_effort: 'low', max_completion_tokens: 1500 };
@@ -19,14 +20,6 @@ const PROMPTS = {
   summarize: 'Summarise this chat in a few short plain-text lines. Lines start with "Me:" or "Friend:". Mention any plans or questions still open.' + DATA_RULE
 };
 
-async function signedIn(token) {
-  if (!token) return false;
-  const reply = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_WEB_KEY}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json', Referer: 'https://chatterx-nine.vercel.app/' }, body: JSON.stringify({ idToken: token })
-  });
-  if (!reply.ok) return false;
-  return !!(await reply.json()).users?.length;
-}
 const text = (value, max) => (typeof value === 'string' ? value.trim().slice(0, max) : '');
 
 function conversation(body) {
@@ -61,11 +54,17 @@ module.exports = async (request, response) => {
   if (request.method !== 'POST') return fail(405, 'Use POST.');
   try {
     const token = String(request.headers.authorization || '').replace(/^Bearer /, '');
-    if (!(await signedIn(token))) return fail(401, 'Please sign in again.');
+    const uid = await userOf(token);
+    if (!uid) return fail(401, 'Please sign in again.');
     let answer = '';
     const messages = conversation(request.body);
     if (!messages) return fail(400, 'There is nothing to work on yet.');
     if (!process.env.GROQ_API_KEY) return fail(500, 'Chatterbot is not set up yet.');
+    const allowance = await countUse(uid, token, 'chatbot', LIMIT);
+    if (!allowance.ok) {
+      response.setHeader('Retry-After', String(allowance.retryAfter));
+      return fail(429, `You have asked Chatterbot a lot. Try again in ${waitText(allowance.retryAfter)}.`);
+    }
     // The stronger model answers questions; the faster one covers quick tools and busy moments.
     const models = request.body.mode === 'ask' ? [BEST, FAST] : [FAST];
     let limited = false;
