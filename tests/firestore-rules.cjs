@@ -68,6 +68,10 @@ test('profile rules: own verified profile only, levels step by one, no delete', 
   await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { level: 2 }));
   await assertFails(updateDoc(doc(alice, 'users/alice'), { isPublic: 'yes' }));
   await assertFails(deleteDoc(doc(alice, 'users/alice')));
+  // The Plus badge is set by the server only, and later profile edits must keep it.
+  await assertFails(updateDoc(doc(alice, 'users/alice'), { plus: true }));
+  await env.withSecurityRulesDisabled(async ctx => { await updateDoc(doc(ctx.firestore(), 'users/alice'), { plus: true }); });
+  await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { name: 'Alice A' }));
 });
 
 test('messages: members only, no spoofing, size limits, own edits only', async () => {
@@ -102,6 +106,15 @@ test('reports can be filed but not read, and aiUsage is server only', async () =
   await assertFails(setDoc(doc(alice, 'reports/r2'), { from: 'bob', fromName: 'Bob', about: 'alice', aboutName: 'Alice', reason: 'Spam', details: '', chatId: '', createdAt: serverTimestamp() }));
   await assertFails(getDoc(doc(alice, 'aiUsage/alice')));
   await assertFails(setDoc(doc(alice, 'aiUsage/alice'), { chatbot: { start: 1, count: 0 } }));
+});
+
+test('Plus plans: the owner reads their plan, and the app cannot write it', async () => {
+  const alice = as('alice'), bob = as('bob');
+  await env.withSecurityRulesDisabled(async ctx => { await setDoc(doc(ctx.firestore(), 'billing/alice'), { plan: 'plus', until: soon(HOUR) }); });
+  await assertSucceeds(getDoc(doc(alice, 'billing/alice')));
+  await assertFails(getDoc(doc(bob, 'billing/alice')));
+  await assertFails(setDoc(doc(alice, 'billing/alice'), { plan: 'plus', until: soon(HOUR) }));
+  await assertFails(updateDoc(doc(alice, 'billing/alice'), { plan: 'free' }));
 });
 
 test('friend requests: only the sender creates, only the receiver answers, retry after decline', async () => {

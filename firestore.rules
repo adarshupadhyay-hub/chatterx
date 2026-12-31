@@ -105,7 +105,7 @@ service cloud.firestore {
     function validProfile(uid) {
       let d = request.resource.data;
       return d.keys().hasOnly(['name', 'bio', 'friendId', 'isPublic', 'createdAt',
-                               'level', 'messageCount', 'theme', 'photoURL'])
+                               'level', 'messageCount', 'theme', 'photoURL', 'plus'])
         && isText(d.name, 40) && d.name.size() > 0
         && isText(d.get('bio', ''), 160)
         && (!('theme' in d) || d.theme in ['light', 'dark'])
@@ -132,7 +132,8 @@ service cloud.firestore {
         (validProfile(uid)
           && request.resource.data.createdAt == request.time
           && request.resource.data.get('level', 1) == 1
-          && request.resource.data.get('messageCount', 0) == 0)
+          && request.resource.data.get('messageCount', 0) == 0
+          && request.resource.data.get('plus', false) == false)
         // The app initially creates this document with only a Friend ID.
         || (request.resource.data.keys().hasOnly(['friendId'])
           && request.resource.data.friendId.matches('^CX-[A-HJ-NP-Z2-9]{6}$')
@@ -144,6 +145,7 @@ service cloud.firestore {
         (validProfile(uid)
           && !changed().hasAny(['friendId'])
           && createdAtOk()
+          && request.resource.data.get('plus', false) == resource.data.get('plus', false)
           && request.resource.data.get('level', 1) - resource.data.get('level', 1) in [0, 1]
           && request.resource.data.get('messageCount', 0) - resource.data.get('messageCount', 0) in [0, 1])
         // Rotate only the Friend ID when the new ID is reserved in the same transaction.
@@ -720,6 +722,13 @@ service cloud.firestore {
 
     match /aiUsage/{uid} {
       allow read, write: if false;
+    }
+
+    // ───────────── ChatterX Plus plans (server-only writes) ─────────────
+
+    match /billing/{uid} {
+      allow read: if isMe(uid);
+      allow write: if false;
     }
 
     // ───────────── Reports ─────────────

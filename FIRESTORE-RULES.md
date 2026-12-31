@@ -17,6 +17,8 @@ NEW  Orbit stats: values must be plain numbers.
 ## Block, report and groups
 NEW  `users/{uid}/blocked/{other}`: blocked people cannot send messages, friend requests or one-to-one calls to each other.
 NEW  `reports`: anyone signed in can file one; read them in Firebase Console -> Firestore Database -> Data.
+NEW  `billing/{uid}`: ChatterX Plus plan. A person can read only their own plan; only the server can write it.
+     `users/{uid}.plus` is the public Plus badge. The app cannot change it; the payment server sets it.
 NEW  Groups: an admin can add only their own friends, one per write.
 NEW  An account whose `users` document was deleted can no longer write messages, requests, chats, calls or Moments.
 

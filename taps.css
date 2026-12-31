@@ -43,6 +43,16 @@
 #dayNight::before { content: '☀'; position: absolute; top: 3px; left: 3px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--soft); box-shadow: 1px 2px 6px var(--shade); color: #e58a1f; font-size: 14px; transition: transform .35s var(--spring); }
 :root[data-theme="dark"] #dayNight::before { content: '☾'; color: #bcd0ff; transform: translateX(28px); }
 
+/* ChatterX Plus */
+.plus-badge { display: inline-flex; align-items: center; margin-left: 6px; padding: 2px 8px; border-radius: 99px; font-size: 11px; font-weight: 800; letter-spacing: .3px; color: #fff; background: linear-gradient(120deg, #f59e0b, #f97316); vertical-align: middle; }
+.plus-badge.hidden { display: none; }
+.plus-card .setting-copy strong { display: inline-flex; align-items: center; }
+.plus-list { display: grid; gap: 10px; margin: 14px 0; padding: 0; list-style: none; }
+.plus-list li { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+.plus-list span { color: var(--muted); font-size: 13px; }
+.plus-head { text-align: center; }
+.plus-head .plus-badge { margin: 0 0 8px; padding: 4px 12px; font-size: 13px; }
+
 /* tiny taps */
 .tap-ring, .tap-pop, .tap-fly { position: fixed; z-index: 120; pointer-events: none; font-style: normal; translate: -50% -50%; }
 .tap-ring { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--primary); animation: ring .45s ease-out forwards; }

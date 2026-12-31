@@ -24,7 +24,7 @@ function res() {
     json(b) { this.body = b; return this; }, end() { return this; } };
 }
 let sent, store;
-function fake({ auth = 200, groq = 200, content = 'Sure!\nSounds good\nMaybe later', used = 0 } = {}) {
+function fake({ auth = 200, groq = 200, content = 'Sure!\nSounds good\nMaybe later', used = 0, plus = false } = {}) {
   sent = null;
   store = used ? { suggest: { start: Date.now(), count: used } } : {};
   global.fetch = async (url, options) => {
@@ -32,6 +32,9 @@ function fake({ auth = 200, groq = 200, content = 'Sure!\nSounds good\nMaybe lat
     if (url.includes('oauth2.googleapis.com/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'admin-token', expires_in: 3600 }) };
     if (url.includes('identitytoolkit')) return { ok: auth === 200, status: auth, json: async () => ({ users: [{ localId: 'u1' }] }) };
     if (url.includes('firestore.googleapis.com')) {
+      if (url.includes('/documents/billing/u1')) return plus
+        ? { ok: true, status: 200, json: async () => ({ fields: { plan: { stringValue: 'plus' }, until: { timestampValue: new Date(Date.now() + 3600e3).toISOString() } } }) }
+        : { ok: false, status: 404, json: async () => ({}) };
       const feature = (url.match(/fieldPaths=(\w+)/) || [])[1];
       if (options?.method === 'PATCH') {
         const fields = JSON.parse(options.body).fields[feature].mapValue.fields;
@@ -94,6 +97,16 @@ test('stops one person after 20 asks in 10 minutes, and counts each ask', async 
   fake({ used: 20 });
   assert.equal((await call()).code, 429);
   assert.equal(sent, null);
+});
+test('ChatterX Plus members get more suggestion sets', async () => {
+  fake({ used: 20 });
+  assert.equal((await call()).code, 429);
+  fake({ used: 20, plus: true });
+  assert.equal((await call()).code, 200);
+  fake({ used: 100, plus: true });
+  const r = await call();
+  assert.equal(r.code, 429);
+  assert.match(r.body.error, /Plus/);
 });
 test('a missing server key refuses use', async () => {
   delete process.env.FIREBASE_SERVICE_ACCOUNT;

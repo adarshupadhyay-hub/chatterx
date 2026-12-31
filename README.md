@@ -148,6 +148,21 @@ Then run this from the project folder:
 
 The test needs 11 checks to pass: signed-out access, profiles, messages, blocked people, reports, friend requests, groups, calls, Moments, capsules and whispers.
 
+## ChatterX Plus and payments
+
+ChatterX Plus costs ₹49 per month. It gives more AI (200 Chatterbot questions and 100 suggestion sets in 10 minutes, instead of 40 and 20) and a Plus badge next to the name. The plan lives in the server-only `billing/{uid}` collection: the app can read its own plan, but it cannot write it. Publish the latest `firestore.rules` first.
+
+Payments use Razorpay (UPI, cards, net banking and monthly auto-pay):
+
+1. Create a Razorpay account and complete its business details.
+2. In Razorpay > **Subscriptions** > **Plans**, create a monthly plan for ₹49 and copy its ID (`plan_...`).
+3. In Vercel > **Settings** > **Environment Variables**, add `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` (Razorpay > **Account & Settings** > **API Keys**), `RAZORPAY_PLAN_ID` (the `plan_...` ID) and `RAZORPAY_WEBHOOK_SECRET` (a secret you choose). Redeploy.
+4. In Razorpay > **Account & Settings** > **Webhooks**, add `https://chatterx-nine.vercel.app/api/razorpay-webhook`, use the same secret, and select the subscription events (`subscription.activated`, `subscription.charged`, `subscription.cancelled`, `subscription.halted`, `subscription.paused`, `subscription.completed`, `subscription.expired`). The function checks the signature, asks Razorpay for the true subscription state, then saves the plan and the public badge.
+
+Until the keys are added, the "Get Plus" button says "Payments are not set up yet."
+
+To test Plus without paying, open Firebase Console > **Firestore Database** > **Data**, create the collection `billing` and a document whose ID is the user's UID with fields `plan` (string) `plus` and `until` (timestamp) a future date. Then open `users/{uid}` and add field `plus` (boolean) `true`, so other people see the badge. Delete `until` to make a test plan that has no end date.
+
 ## Deploying
 
 Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, which the camera, microphone and notifications need. Add your domain under **Firebase Authentication > Settings > Authorized domains**.
@@ -165,6 +180,7 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 | `calls.js`, `api/turn.js` | Voice and video calls, call relay |
 | `suggest.js`, `api/suggest.js` | AI reply suggestions |
 | `chatbot.js`, `api/chatbot.js` | Chatterbot |
+| `api/billing.js`, `api/razorpay-webhook.js`, `api/_billing.js` | ChatterX Plus plans and Razorpay payments |
 | `scenes.js`, `scenes.css` | Animated backgrounds |
 | `sounds.js` | Button sounds |
 | `extras.js`, `polish.css` | Swipe reply, chat search, streaks, install, visual polish |

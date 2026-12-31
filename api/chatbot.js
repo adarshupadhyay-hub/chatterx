@@ -1,6 +1,8 @@
 /* ChatterX Chatterbot (Vercel function). The Groq key stays on the server. */
 const { userOf, countUse, waitText, cors, tooBig, appCheckProblem } = require('./_limit.js');
+const { isPlus } = require('./_billing.js');
 const LIMIT = 40; // questions for one person in 10 minutes
+const PLUS_LIMIT = 200; // questions for one ChatterX Plus member in 10 minutes
 const LANGUAGES = ['English', 'Hindi', 'Bengali', 'Marathi', 'Tamil', 'Telugu', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi', 'Urdu', 'Spanish', 'French', 'German', 'Japanese', 'Arabic'];
 const BEST = { model: 'openai/gpt-oss-120b', reasoning_effort: 'medium', max_completion_tokens: 2500 };
 const FAST = { model: 'openai/gpt-oss-20b', reasoning_effort: 'low', max_completion_tokens: 1500 };
@@ -62,11 +64,11 @@ module.exports = async (request, response) => {
     const messages = conversation(request.body);
     if (!messages) return fail(400, 'There is nothing to work on yet.');
     if (!process.env.GROQ_API_KEY) return fail(500, 'Chatterbot is not set up yet.');
-    const allowance = await countUse(uid, 'chatbot', LIMIT);
+    const allowance = await countUse(uid, 'chatbot', (await isPlus(uid)) ? PLUS_LIMIT : LIMIT);
     if (allowance.unavailable) return fail(503, 'Chatterbot is not set up yet.');
     if (!allowance.ok) {
       response.setHeader('Retry-After', String(allowance.retryAfter));
-      return fail(429, `You have asked Chatterbot a lot. Try again in ${waitText(allowance.retryAfter)}.`);
+      return fail(429, `You have asked Chatterbot a lot. Try again in ${waitText(allowance.retryAfter)}. ChatterX Plus gets more questions.`);
     }
     // The stronger model answers questions; the faster one covers quick tools and busy moments.
     const models = request.body.mode === 'ask' ? [BEST, FAST] : [FAST];

@@ -20,7 +20,7 @@ function appCheckToken({ kid = 'test-kid', sub = APP_ID, aud = 'projects/what-s-
 const serviceAccount = JSON.stringify({ client_email: 'svc@test.iam.gserviceaccount.com', private_key: privateKey });
 
 let sent, store;
-function fake({ auth = 200, groq = 200, content = ' Hi there ', used = 0 } = {}) {
+function fake({ auth = 200, groq = 200, content = ' Hi there ', used = 0, plus = false } = {}) {
   sent = null;
   store = used ? { chatbot: { start: Date.now(), count: used } } : {};
   global.fetch = async (url, options) => {
@@ -35,6 +35,9 @@ function fake({ auth = 200, groq = 200, content = ' Hi there ', used = 0 } = {})
         store[feature] = { start: Number(fields.start.integerValue), count: Number(fields.count.integerValue) };
         return { ok: true, status: 200, json: async () => ({}) };
       }
+      if (url.includes('/documents/billing/u1')) return plus
+        ? { ok: true, status: 200, json: async () => ({ fields: { plan: { stringValue: 'plus' }, until: { timestampValue: new Date(Date.now() + 3600e3).toISOString() } } }) }
+        : { ok: false, status: 404, json: async () => ({}) };
       if (!url.includes('/documents/aiUsage/u1')) return { ok: false, status: 404, json: async () => ({}) };
       const row = store.chatbot;
       if (!row) return { ok: false, status: 404, json: async () => ({}) };
@@ -89,6 +92,17 @@ test('stops one person after 40 questions in 10 minutes', async () => {
   fake({ used: 40 });
   assert.equal((await call({ mode: 'ask', text: 'hi' })).code, 429);
   assert.equal(sent, null);
+});
+test('ChatterX Plus members get more Chatterbot questions', async () => {
+  fake({ used: 40 });
+  assert.equal((await call({ mode: 'ask', text: 'hi' })).code, 429);
+  assert.equal(sent, null);
+  fake({ used: 40, plus: true });
+  assert.equal((await call({ mode: 'ask', text: 'hi' })).code, 200);
+  assert.ok(sent);
+  fake({ used: 200, plus: true });
+  assert.equal((await call({ mode: 'ask', text: 'hi' })).code, 429);
+  assert.match((await call({ mode: 'ask', text: 'hi' })).body.error, /Plus/);
 });
 test('the limit counter is server only, and a missing or broken store refuses use', async () => {
   delete process.env.FIREBASE_SERVICE_ACCOUNT;

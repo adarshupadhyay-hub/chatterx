@@ -54,8 +54,9 @@ const seed = {
   name: '', theme: 'light', publicId: true, photoURL: '',
   bio: 'Collecting little moments and long conversations.',
   messageCount: 0, conversations: [], people: [], pinned: [], saved: [],
-  lastRead: {}, orbit: {}, muteCalls: false
+  lastRead: {}, orbit: {}, muteCalls: false, plus: false, plusUntil: 0
 };
+const PLUS_PRICE = 49; // rupees per month
 let state = null, currentUser = null, db = null, auth = null;
 let selectedId = null, filter = 'all', toastTimer = null, chatStop = null, presenceStop = null, presenceTimer = null;
 let subscriptions = [], pendingReply = '', editingMessageId = null;
@@ -274,6 +275,7 @@ function restoreState(user) {
   switchView('chats', false);
   drawProfile();
   drawChats();
+  loadPlan();
   window.Safety?.start();
   setupProfile().catch(error => {
     console.warn('Profile setup:', error);
@@ -1151,8 +1153,13 @@ function startAuthentication() {
 /* ---------- profile ---------- */
 function drawProfile() {
   if (!state) return;
-  $('#sidebarName').textContent = state.name;
+  const plus = !!state.plus;
+  $('#sidebarName').innerHTML = esc(state.name) + (plus ? ' ' + plusMark() : '');
   $('#profileName').textContent = state.name;
+  $('#plusBadge')?.classList.toggle('hidden', !plus);
+  $('#plusCardBadge')?.classList.toggle('hidden', !plus);
+  if ($('#plusCardText')) $('#plusCardText').textContent = plus ? 'Your Plus plan is active.' : `₹${PLUS_PRICE} a month. More AI and a Plus badge.`;
+  if ($('#plusCardButton')) $('#plusCardButton').textContent = plus ? 'View' : 'Get Plus';
   $('#profileBio').textContent = state.bio || '';
   $('#profileMessageCount').textContent = state.messageCount || 0;
   $('#profileFriendCount').textContent = state.people.length;
@@ -1163,6 +1170,56 @@ function drawProfile() {
   $('#profileAvatar').innerHTML = avatar(state.name, state.photoURL, 'xl');
   $('.profile-handle').textContent = `@${(state.name || 'friend').toLowerCase().trim().replace(/[^a-z0-9]+/g, '.')}`;
   if (typeof socialRedraw === 'function') socialRedraw();
+}
+function plusMark() {
+  return '<span class="plus-badge" title="ChatterX Plus">Plus</span>';
+}
+async function loadPlan() {
+  if (!db || !currentUser) return;
+  let active = false, until = 0;
+  try {
+    const snap = await db.collection('billing').doc(currentUser.uid).get();
+    const data = snap.data() || {};
+    const date = data.until?.toDate ? data.until.toDate() : (data.until ? new Date(data.until) : null);
+    active = data.plan === 'plus' && (!date || date.getTime() > Date.now());
+    until = active && date ? date.getTime() : 0;
+  } catch (error) {
+    console.warn('Could not read the Plus plan:', error);
+  }
+  if (!state || !currentUser) return;
+  state.plus = active;
+  state.plusUntil = until;
+  save();
+  drawProfile();
+}
+function openPlusDialog() {
+  const active = !!state.plus;
+  const until = state.plusUntil ? new Date(state.plusUntil).toLocaleDateString([], { dateStyle: 'medium' }) : '';
+  const price = `₹${PLUS_PRICE}`;
+  showDialog(`<div class="plus-head"><span class="plus-badge">Plus</span><h2 class="dialog-title">ChatterX Plus</h2><p class="dialog-copy">${active ? `Your Plus plan is active${until ? ` until ${esc(until)}` : ''}.` : `${price} per month. More AI and a Plus badge on your profile.`}</p></div>
+    <ul class="plus-list">
+      <li><strong>More AI</strong><span>Chatterbot: 200 questions in 10 minutes instead of 40. Reply suggestions: 100 instead of 20.</span></li>
+      <li><strong>Plus badge</strong><span>Show the Plus badge next to your name.</span></li>
+      <li><strong>More coming</strong><span>Bigger uploads, longer Moments and unlimited Capsules are coming next. Your plan covers them.</span></li>
+    </ul>
+    ${active ? '' : `<div class="dialog-actions"><button class="button-primary" type="button" id="plusBuy" data-action="plus-buy">Get Plus · ${price}/month</button></div><p class="small-muted">Pay with UPI, card or net banking on Razorpay. The plan renews each month and you can stop it any time.</p>`}`);
+}
+async function buyPlus() {
+  const button = $('#plusBuy'), label = `Get Plus · ₹${PLUS_PRICE}/month`;
+  if (button) { button.disabled = true; button.textContent = 'Opening…'; }
+  try {
+    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await currentUser.getIdToken() };
+    const check = window.chatterxAppCheckToken ? await window.chatterxAppCheckToken() : '';
+    if (check) headers['X-Firebase-AppCheck'] = check;
+    const reply = await fetch('/api/billing', { method: 'POST', headers, body: JSON.stringify({ action: 'subscribe' }) });
+    const data = await reply.json().catch(() => ({}));
+    if (reply.ok && data.alreadyPlus) { closeDialog(); await loadPlan(); return toast('Your Plus plan is already active.'); }
+    if (!reply.ok || !/^https:\/\//.test(data.url || '')) throw new Error(data.error || 'Could not start the payment. Try again.');
+    window.location.href = data.url;
+  } catch (error) {
+    if (button) { button.disabled = false; button.textContent = label; }
+    toast(error instanceof TypeError ? 'Could not reach the payment service.' : error.message);
+  }
 }
 function editProfileDialog() {
   showDialog(`<h2 class="dialog-title">Edit profile</h2><label class="field-label">Name<input class="dialog-input" id="editName" maxlength="40" value="${esc(state.name)}"></label><label class="field-label">About you<textarea class="dialog-input" id="editBio" maxlength="160" rows="3">${esc(state.bio || '')}</textarea></label><div class="dialog-actions"><button class="button-primary" data-action="save-profile">Save changes</button></div>`);
@@ -1249,7 +1306,7 @@ function detailsDialog() {
     const members = list.map(uid => {
       const mine = uid === ME(), name = nameOf(uid, chat.memberNames?.[uid] || 'Member');
       const tag = mine ? 'div' : 'button';
-      return `<${tag} class="person-row ${mine ? 'static' : ''}" ${mine ? '' : `type="button" data-safety="person" data-uid="${esc(uid)}"`}>${avatar(name, photoOf(uid))}<span><strong>${esc(name)}${mine ? ' (you)' : ''}</strong>${window.Safety?.isBlocked(uid) ? '<small>Blocked</small>' : ''}</span></${tag}>`;
+      return `<${tag} class="person-row ${mine ? 'static' : ''}" ${mine ? '' : `type="button" data-safety="person" data-uid="${esc(uid)}"`}>${avatar(name, photoOf(uid))}<span><strong>${esc(name)}${mine ? ' (you)' : ''}${mine ? (state.plus ? plusMark() : '') : (profiles.get(uid)?.plus ? plusMark() : '')}</strong>${window.Safety?.isBlocked(uid) ? '<small>Blocked</small>' : ''}</span></${tag}>`;
     }).join('');
     const add = (chat.admins || []).includes(ME()) ? `<button type="button" class="button-primary" data-safety="add-dialog">${icon('user-plus')} Add friends</button>` : '';
     showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2><p class="dialog-copy">${list.length} members</p></div><div class="dialog-list">${members}</div><div class="dialog-actions">${add}<button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="chat-look">${icon('sparkles')} Chat theme</button><button class="button-secondary danger" data-action="leave-group">Leave group</button></div>`);
@@ -1258,7 +1315,7 @@ function detailsDialog() {
   const person = { ...(profiles.get(chat.otherId) || {}), ...(state.people.find(p => p.id === chat.otherId) || {}) };
   const stats = state.orbit[chat.otherId] || {};
   const since = person.friendSince ? new Date(person.friendSince).toLocaleDateString([], { dateStyle: 'medium' }) : '';
-  showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}</h2>${person.bio ? `<p class="dialog-copy">${esc(person.bio)}</p>` : ''}</div><div class="detail-stats"><div><small>Friends since</small><strong>${esc(since || '—')}</strong></div><div><small>Time chatting</small><strong>${esc(fmtDuration(stats.seconds || 0))}</strong></div><div><small>Messages you sent</small><strong>${(stats.sent || 0).toLocaleString()}</strong></div></div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="chat-look">${icon('sparkles')} Chat theme</button><button class="button-secondary" data-action="see-orbit" data-uid="${esc(chat.otherId)}">${icon('planet', 'ic-planet')} See in Orbit</button>${window.Safety?.actionsFor(chat.otherId) || ''}</div>`);
+  showDialog(`<div class="details-head">${chatAvatar(chat, 'xl')}<h2 class="dialog-title">${esc(chatName(chat))}${profiles.get(chat.otherId)?.plus ? plusMark() : ''}</h2>${person.bio ? `<p class="dialog-copy">${esc(person.bio)}</p>` : ''}</div><div class="detail-stats"><div><small>Friends since</small><strong>${esc(since || '—')}</strong></div><div><small>Time chatting</small><strong>${esc(fmtDuration(stats.seconds || 0))}</strong></div><div><small>Messages you sent</small><strong>${(stats.sent || 0).toLocaleString()}</strong></div></div><div class="dialog-actions"><button class="button-secondary" data-action="toggle-pin" data-id="${esc(chat.id)}">${pinned ? 'Unpin' : 'Pin'} conversation</button><button class="button-secondary" data-action="chat-look">${icon('sparkles')} Chat theme</button><button class="button-secondary" data-action="see-orbit" data-uid="${esc(chat.otherId)}">${icon('planet', 'ic-planet')} See in Orbit</button>${window.Safety?.actionsFor(chat.otherId) || ''}</div>`);
 }
 
 async function sendCloudSpecial(chat, text, kind) {
@@ -1358,6 +1415,8 @@ async function handleAction(action, button) {
       } catch { toast('Could not leave the group.'); }
       return;
     }
+    case 'plus-open': return openPlusDialog();
+    case 'plus-buy': return buyPlus();
     case 'enable-notifications': return toggleNotifications();
     case 'view-saved-messages': return renderSaved();
     case 'remove-saved': state.saved.splice(Number(button.dataset.index), 1); save(); return renderSaved();

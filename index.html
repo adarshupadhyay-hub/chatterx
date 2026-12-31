@@ -276,13 +276,14 @@
             <div class="profile-cover"></div>
             <div class="profile-main">
               <div class="profile-avatar-wrap"><span id="profileAvatar"></span><button class="avatar-edit" data-action="change-photo" aria-label="Change profile photo"><svg class="ic"><use href="#i-camera"/></svg></button></div>
-              <h2 id="profileName">You</h2>
+              <h2><span id="profileName">You</span><span class="plus-badge hidden" id="plusBadge">Plus</span></h2>
               <p class="profile-handle">@you</p>
               <p id="profileBio" class="profile-bio"></p>
               <div class="profile-stats"><span><strong id="profileFriendCount">0</strong> friends</span><span><strong id="profileMessageCount">0</strong> messages sent</span></div>
               <button class="button-secondary" data-action="edit-profile"><svg class="ic"><use href="#i-edit"/></svg>Edit profile</button>
             </div>
           </div>
+          <div class="settings-card plus-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-star"/></svg></span><div><strong>ChatterX Plus<span class="plus-badge hidden" id="plusCardBadge">Plus</span></strong><p id="plusCardText">₹49 a month. More AI and a Plus badge.</p></div></div><button class="button-primary" type="button" data-action="plus-open" id="plusCardButton">Get Plus</button></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-star"/></svg></span><div><strong>Saved messages</strong><p>Messages you want to find again.</p></div></div><button class="button-secondary" type="button" data-action="view-saved-messages">View</button></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-lock"/></svg></span><div><strong>Blocked people</strong><p>See who you blocked, or unblock them.</p></div></div><button class="button-secondary" type="button" data-safety="blocked-list">View</button></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-bell"/></svg></span><div><strong>Notifications</strong><p id="notificationStatus">Get alerts for messages, calls and requests.</p></div></div><button class="button-secondary" id="enableNotifications" type="button" data-action="enable-notifications">Enable</button></div>
