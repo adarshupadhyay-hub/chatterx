@@ -4,11 +4,19 @@ const crypto = require('node:crypto');
 const handler = require('../api/chatbot.js');
 const bot = require('../chatbot.js');
 
-const { privateKey } = crypto.generateKeyPairSync('rsa', {
+const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', {
   modulusLength: 2048,
   privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   publicKeyEncoding: { type: 'spki', format: 'pem' }
 });
+const jwk = { ...crypto.createPublicKey(publicKey).export({ format: 'jwk' }), kid: 'test-kid', alg: 'RS256', use: 'sig' };
+const APP_ID = '1:24642571736:web:6a5e711486f989caf5f6ad';
+function appCheckToken({ kid = 'test-kid', sub = APP_ID, aud = 'projects/what-s-up-a0b7f', exp = Math.floor(Date.now() / 1000) + 300 } = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const head = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid })).toString('base64url');
+  const body = Buffer.from(JSON.stringify({ iss: 'https://firebaseappcheck.googleapis.com/24642571736', aud: [aud], sub, iat: now, exp })).toString('base64url');
+  return head + '.' + body + '.' + crypto.sign('RSA-SHA256', Buffer.from(head + '.' + body), privateKey).toString('base64url');
+}
 const serviceAccount = JSON.stringify({ client_email: 'svc@test.iam.gserviceaccount.com', private_key: privateKey });
 
 let sent, store;
@@ -16,6 +24,7 @@ function fake({ auth = 200, groq = 200, content = ' Hi there ', used = 0 } = {})
   sent = null;
   store = used ? { chatbot: { start: Date.now(), count: used } } : {};
   global.fetch = async (url, options) => {
+    if (url.includes('firebaseappcheck.googleapis.com/v1/jwks')) return { ok: true, status: 200, json: async () => ({ keys: [jwk] }) };
     if (url.includes('oauth2.googleapis.com/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'admin-token', expires_in: 3600 }) };
     if (url.includes('identitytoolkit')) return { ok: auth === 200, status: auth, json: async () => ({ users: [{ localId: 'u1' }] }) };
     if (url.includes('firestore.googleapis.com')) {
@@ -38,7 +47,7 @@ function fake({ auth = 200, groq = 200, content = ' Hi there ', used = 0 } = {})
 }
 async function call(body, { token = 't', method = 'POST', headers = {} } = {}) {
   const r = { code: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, end() { return this; } };
-  await handler({ method, headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), ...headers }, body }, r);
+  await handler({ method, headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), 'x-firebase-appcheck': appCheckToken(), ...headers }, body }, r);
   return r;
 }
 test.beforeEach(() => { process.env.GROQ_API_KEY = 'k'; process.env.FIREBASE_SERVICE_ACCOUNT = serviceAccount; fake(); });
@@ -47,6 +56,13 @@ test('only signed-in people can use the bot', async () => {
   assert.equal((await call({ mode: 'ask', text: 'hi' }, { token: '' })).code, 401);
   fake({ auth: 400 });
   assert.equal((await call({ mode: 'ask', text: 'hi' })).code, 401);
+  assert.equal(sent, null);
+});
+test('calls need a valid App Check token', async () => {
+  assert.equal((await call({ mode: 'ask', text: 'hi' }, { headers: { 'x-firebase-appcheck': '' } })).code, 401);
+  assert.equal((await call({ mode: 'ask', text: 'hi' }, { headers: { 'x-firebase-appcheck': appCheckToken({ sub: '1:1:web:other' }) } })).code, 401);
+  assert.equal((await call({ mode: 'ask', text: 'hi' }, { headers: { 'x-firebase-appcheck': appCheckToken({ exp: 1 }) } })).code, 401);
+  assert.equal((await call({ mode: 'ask', text: 'hi' }, { headers: { 'x-firebase-appcheck': appCheckToken().slice(0, -4) + 'AAAA' } })).code, 401);
   assert.equal(sent, null);
 });
 test('answers, keeping only recent history with safe roles', async () => {
@@ -80,6 +96,7 @@ test('the limit counter is server only, and a missing or broken store refuses us
   assert.equal(sent, null);
   process.env.FIREBASE_SERVICE_ACCOUNT = serviceAccount;
   global.fetch = async url => {
+    if (url.includes('firebaseappcheck.googleapis.com/v1/jwks')) return { ok: true, status: 200, json: async () => ({ keys: [jwk] }) };
     if (url.includes('oauth2.googleapis.com/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'admin-token', expires_in: 3600 }) };
     if (url.includes('identitytoolkit')) return { ok: true, status: 200, json: async () => ({ users: [{ localId: 'u1' }] }) };
     return { ok: false, status: 500, json: async () => ({}) };

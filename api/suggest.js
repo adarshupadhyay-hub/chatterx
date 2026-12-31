@@ -1,5 +1,5 @@
 /* ChatterX reply suggestions (Vercel function). The Groq key stays on the server. */
-const { userOf, countUse, waitText, cors, tooBig } = require('./_limit.js');
+const { userOf, countUse, waitText, cors, tooBig, appCheckProblem } = require('./_limit.js');
 const LIMIT = 20; // suggestions for one person in 10 minutes
 const PROMPT = 'You suggest replies in a chat app. Lines start with "Me:" or "Friend:". ' +
   'Write exactly 3 short, different replies that "Me" could send next, in the language of the chat. ' +
@@ -24,6 +24,8 @@ module.exports = async (request, response) => {
     const token = String(request.headers.authorization || '').replace(/^Bearer /, '');
     const uid = await userOf(token);
     if (!uid) return fail(401, 'Please sign in again.');
+    const appProblem = await appCheckProblem(request);
+    if (appProblem) return fail(appProblem.code, appProblem.message);
 
     const list = Array.isArray(request.body?.messages) ? request.body.messages : [];
     const lines = list

@@ -31,9 +31,12 @@ if (typeof document !== 'undefined') (() => {
     box.textContent = 'Thinking…';
     box.classList.remove('hidden');
     try {
+      const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() };
+      const check = window.chatterxAppCheckToken ? await window.chatterxAppCheckToken() : '';
+      if (check) headers['X-Firebase-AppCheck'] = check;
       const reply = await fetch(window.CHATTERX_AI_URL || '/api/suggest', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() },
+        headers,
         body: JSON.stringify({ messages })
       });
       const data = await reply.json().catch(() => ({}));

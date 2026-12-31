@@ -1,5 +1,5 @@
 /* Hands signed-in users short-lived TURN relay credentials (Vercel function). */
-const { userOf, countUse, waitText, cors } = require('./_limit.js');
+const { userOf, countUse, waitText, cors, appCheckProblem } = require('./_limit.js');
 const LIMIT = 30; // relay requests for one person in 10 minutes
 
 module.exports = async (request, response) => {
@@ -12,6 +12,8 @@ module.exports = async (request, response) => {
     const token = String(request.headers.authorization || '').replace(/^Bearer /, '');
     const uid = await userOf(token);
     if (!uid) return fail(401, 'Please sign in again.');
+    const appProblem = await appCheckProblem(request);
+    if (appProblem) return fail(appProblem.code, appProblem.message);
     const allowance = await countUse(uid, 'turn', LIMIT);
     if (allowance.unavailable) return fail(503, 'The call relay is not set up.');
     if (!allowance.ok) {

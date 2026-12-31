@@ -1,5 +1,5 @@
 /* ChatterX Chatterbot (Vercel function). The Groq key stays on the server. */
-const { userOf, countUse, waitText, cors, tooBig } = require('./_limit.js');
+const { userOf, countUse, waitText, cors, tooBig, appCheckProblem } = require('./_limit.js');
 const LIMIT = 40; // questions for one person in 10 minutes
 const LANGUAGES = ['English', 'Hindi', 'Bengali', 'Marathi', 'Tamil', 'Telugu', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi', 'Urdu', 'Spanish', 'French', 'German', 'Japanese', 'Arabic'];
 const BEST = { model: 'openai/gpt-oss-120b', reasoning_effort: 'medium', max_completion_tokens: 2500 };
@@ -56,6 +56,8 @@ module.exports = async (request, response) => {
     const token = String(request.headers.authorization || '').replace(/^Bearer /, '');
     const uid = await userOf(token);
     if (!uid) return fail(401, 'Please sign in again.');
+    const appProblem = await appCheckProblem(request);
+    if (appProblem) return fail(appProblem.code, appProblem.message);
     let answer = '';
     const messages = conversation(request.body);
     if (!messages) return fail(400, 'There is nothing to work on yet.');

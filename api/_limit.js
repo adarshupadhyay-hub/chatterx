@@ -32,7 +32,7 @@ function cors(request, response) {
   const allowed = allowedOrigin();
   response.setHeader('Vary', 'Origin');
   response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Firebase-AppCheck');
   if (origin && origin !== allowed) return false;
   if (origin) response.setHeader('Access-Control-Allow-Origin', origin);
   return true;
@@ -135,4 +135,71 @@ const waitText = seconds => seconds >= 120
   ? `${Math.ceil(seconds / 60)} minutes`
   : 'a minute';
 
-module.exports = { userOf, countUse, waitText, WINDOW_MS, cors, tooBig, adminToken, allowedOrigin };
+/* ---------- App Check ----------
+   The token is signed by Google. We check it with Google's public keys, the same way the
+   Firebase Admin SDK does. No secret is needed, and a stolen sign-in token is not enough. */
+const APP_CHECK_APP_ID = '1:24642571736:web:6a5e711486f989caf5f6ad';
+const APP_CHECK_ISS = 'https://firebaseappcheck.googleapis.com/';
+const APP_CHECK_JWKS = 'https://firebaseappcheck.googleapis.com/v1/jwks';
+// The token audience is "projects/<project>". Accept the project id and the project number.
+const APP_CHECK_AUD = ['projects/' + PROJECT, 'projects/24642571736'];
+let appCheckKeys = { map: new Map(), at: 0 };
+
+async function loadAppCheckKeys(refresh) {
+  if (!refresh && appCheckKeys.map.size && Date.now() - appCheckKeys.at < 3600e3) return appCheckKeys.map;
+  const reply = await fetch(APP_CHECK_JWKS);
+  if (!reply.ok) throw new Error('App Check keys unavailable');
+  const list = (await reply.json())?.keys;
+  const map = new Map();
+  for (const jwk of Array.isArray(list) ? list : []) if (jwk?.kid && jwk?.n && jwk?.e) map.set(jwk.kid, jwk);
+  if (!map.size) throw new Error('App Check keys empty');
+  appCheckKeys = { map, at: Date.now() };
+  return map;
+}
+
+const jsonPart = part => JSON.parse(Buffer.from(part, 'base64url').toString('utf8'));
+
+/* Checks one App Check token. Returns { ok: true } or { ok: false, unavailable?, reason }. */
+async function checkAppCheck(token) {
+  if (typeof token !== 'string' || !token) return { ok: false, reason: 'missing' };
+  const parts = token.split('.');
+  if (parts.length !== 3) return { ok: false, reason: 'format' };
+  let header, payload;
+  try { header = jsonPart(parts[0]); payload = jsonPart(parts[1]); } catch { return { ok: false, reason: 'format' }; }
+  if (header?.alg !== 'RS256' || typeof header.kid !== 'string') return { ok: false, reason: 'alg' };
+  if (typeof payload?.iss !== 'string' || !payload.iss.startsWith(APP_CHECK_ISS)) return { ok: false, reason: 'iss' };
+  const aud = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!APP_CHECK_AUD.some(a => aud.includes(a))) return { ok: false, reason: 'aud' };
+  if (payload.sub !== APP_CHECK_APP_ID) return { ok: false, reason: 'app' };
+  const now = Math.floor(Date.now() / 1000);
+  if (typeof payload.exp !== 'number' || payload.exp <= now) return { ok: false, reason: 'expired' };
+  if (typeof payload.iat === 'number' && payload.iat > now + 300) return { ok: false, reason: 'iat' };
+  try {
+    let keys;
+    try { keys = await loadAppCheckKeys(false); } catch { return { ok: false, unavailable: true }; }
+    let jwk = keys.get(header.kid);
+    if (!jwk) {
+      // Google may have rolled the key. Ask once more before we refuse.
+      try { keys = await loadAppCheckKeys(true); } catch { return { ok: false, unavailable: true }; }
+      jwk = keys.get(header.kid);
+    }
+    if (!jwk) return { ok: false, reason: 'kid' };
+    const key = crypto.createPublicKey({ key: { kty: jwk.kty, n: jwk.n, e: jwk.e }, format: 'jwk' });
+    const good = crypto.verify('RSA-SHA256', Buffer.from(parts[0] + '.' + parts[1]), key, Buffer.from(parts[2], 'base64url'));
+    return good ? { ok: true } : { ok: false, reason: 'signature' };
+  } catch {
+    return { ok: false, unavailable: true };
+  }
+}
+
+/* Returns null when the request has a good App Check token, else a refusal. */
+async function appCheckProblem(request) {
+  const h = request.headers || {};
+  const token = String(h['x-firebase-appcheck'] || h['X-Firebase-AppCheck'] || '').trim();
+  const result = await checkAppCheck(token);
+  if (result.ok) return null;
+  if (result.unavailable) return { code: 503, message: 'App check is not available right now. Try again shortly.' };
+  return { code: 401, message: 'Please refresh the app (Ctrl + F5) and try again.' };
+}
+
+module.exports = { userOf, countUse, waitText, WINDOW_MS, cors, tooBig, adminToken, allowedOrigin, checkAppCheck, appCheckProblem };

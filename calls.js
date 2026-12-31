@@ -148,7 +148,10 @@
       const token = await me().getIdToken();
       const abort = new AbortController();
       const timer = setTimeout(() => abort.abort(), 4000);
-      const reply = await fetch(window.CHATTERX_TURN_URL || '/api/turn', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, signal: abort.signal });
+      const headers = { Authorization: 'Bearer ' + token };
+      const check = window.chatterxAppCheckToken ? await window.chatterxAppCheckToken() : '';
+      if (check) headers['X-Firebase-AppCheck'] = check;
+      const reply = await fetch(window.CHATTERX_TURN_URL || '/api/turn', { method: 'POST', headers, signal: abort.signal });
       clearTimeout(timer);
       const servers = reply.ok && (await reply.json()).iceServers;
       if (servers) return [...STUN, ...[].concat(servers)];

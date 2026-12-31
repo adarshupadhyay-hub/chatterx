@@ -99,9 +99,12 @@
   let history = [], askTurn = 0, toolTurn = 0, pending = false, utterance = null, wake = null, dictation = null;
 
   async function request(body) {
+    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() };
+    const check = window.chatterxAppCheckToken ? await window.chatterxAppCheckToken() : '';
+    if (check) headers['X-Firebase-AppCheck'] = check;
     const reply = await fetch(window.CHATTERX_BOT_URL || '/api/chatbot', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await auth.currentUser.getIdToken() },
+      headers,
       body: JSON.stringify(body)
     });
     const data = await reply.json().catch(() => ({}));
