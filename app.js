@@ -1014,7 +1014,11 @@ function startAuthentication() {
     if (!window.firebase?.auth || !window.firebase?.firestore) throw new Error('The sign-in service did not load. Check your connection and refresh.');
     if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
     if (window.CHATTERX_APPCHECK_KEY && typeof firebase.appCheck === 'function') {
-      try { firebase.appCheck().activate(window.CHATTERX_APPCHECK_KEY, true); } catch (error) { console.warn('App Check:', error?.code || error); }
+      try {
+        const Enterprise = firebase.appCheck.ReCaptchaEnterpriseProvider;
+        const provider = typeof Enterprise === 'function' ? new Enterprise(window.CHATTERX_APPCHECK_KEY) : window.CHATTERX_APPCHECK_KEY;
+        firebase.appCheck().activate(provider, true);
+      } catch (error) { console.warn('App Check:', error?.code || error); }
     }
     auth = firebase.auth();
     db = firebase.firestore();

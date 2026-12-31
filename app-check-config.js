@@ -1,3 +1,4 @@
-// Public reCAPTCHA v3 site key for Firebase App Check. This key is safe to share.
-// Leave it empty to keep App Check off. Add your key from Firebase Console -> App Check.
+// Public reCAPTCHA key for Firebase App Check. This key is safe to share.
+// Leave it empty to keep App Check off.
+// Use the Fraud Defense (reCAPTCHA Enterprise) key ID from the Google Cloud console.
 window.CHATTERX_APPCHECK_KEY = '';
