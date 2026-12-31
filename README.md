@@ -135,6 +135,19 @@ These settings are needed once. None of them put a secret in the code.
 4. **Firestore rules.** Publish `firestore.rules` in Firebase Console > **Firestore Database** > **Rules**. New accounts must verify their email before their first profile is saved; existing accounts keep working. Also set **Authentication > Settings > Password policy** to at least 8 characters if your project shows that option.
 5. **Vercel headers.** `vercel.json` adds HSTS, nosniff, Referrer-Policy, X-Frame-Options and an enforced Content-Security-Policy. The policy allows only the scripts, styles, images and connections the app needs. The one inline JSON-LD script in `index.html` is allowed by a `sha256-...` hash in `script-src`; if you edit that JSON-LD block, make the hash again (or remove the hash line and the block). If a new feature loads files from a new website, add that website to the right list in `vercel.json`, or the browser will block it. To go back to report-only mode for testing, rename the header key to `Content-Security-Policy-Report-Only`.
 
+## Firestore rules test
+
+`tests/firestore-rules.cjs` checks `firestore.rules` on the Firestore emulator. It does not touch the live project. It needs Node.js, Java 25 or newer, and the Firebase CLI with two test packages:
+
+    npm install -g firebase-tools
+    npm install --no-save @firebase/rules-unit-testing firebase
+
+Then run this from the project folder:
+
+    firebase emulators:exec --only firestore --project demo-chatterx "node --test tests/firestore-rules.cjs"
+
+The test needs 11 checks to pass: signed-out access, profiles, messages, blocked people, reports, friend requests, groups, calls, Moments, capsules and whispers.
+
 ## Deploying
 
 Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, which the camera, microphone and notifications need. Add your domain under **Firebase Authentication > Settings > Authorized domains**.
@@ -157,7 +170,9 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 | `extras.js`, `polish.css` | Swipe reply, chat search, streaks, install, visual polish |
 | `media-config.js` | Cloudinary settings |
 | `tests/` | Automated tests (`node --test tests/*.test.js`) |
+| `tests/firestore-rules.cjs` | Firestore rules test (needs the emulator, see above) |
 | `firestore.rules` | Database security rules |
+| `firebase.json` | Firebase CLI settings (rules file and emulator port) |
 | `sw.js` | Offline app shell and notification clicks |
 | `manifest.webmanifest`, `icon.svg` | Home screen install |
 | `privacy.html` | Privacy policy and security report page |
