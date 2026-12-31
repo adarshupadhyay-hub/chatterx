@@ -108,6 +108,7 @@ service cloud.firestore {
                                'level', 'messageCount', 'theme', 'photoURL'])
         && isText(d.name, 40) && d.name.size() > 0
         && isText(d.get('bio', ''), 160)
+        && (!('theme' in d) || d.theme in ['light', 'dark'])
         && d.isPublic is bool
         && (!('photoURL' in d)
             || (isText(d.photoURL, 2000)
@@ -127,7 +128,7 @@ service cloud.firestore {
       allow get: if signedIn();
       allow list: if signedIn() && resource.data.isPublic == true;
 
-      allow create: if isMe(uid) && (
+      allow create: if isMe(uid) && request.auth.token.email_verified == true && (
         (validProfile(uid)
           && request.resource.data.createdAt == request.time
           && request.resource.data.get('level', 1) == 1
@@ -155,7 +156,8 @@ service cloud.firestore {
 
       // Email, mute settings, unread counts: owner only
       match /private/{docId} {
-        allow read, write: if isMe(uid);
+        // The old AI counter document is never trusted again. Limits now live in server-only aiUsage.
+        allow read, write: if isMe(uid) && docId != 'ai';
       }
 
       // Orbit: each person's private screen-time / message stats about their friends
@@ -176,14 +178,17 @@ service cloud.firestore {
         allow read, delete: if isMe(uid);
         allow create, update: if isMe(uid) && otherUid != uid
           && request.resource.data.keys().hasOnly(['name', 'createdAt'])
-          && isText(request.resource.data.get('name', ''), 40);
+          && isText(request.resource.data.get('name', ''), 40)
+          && request.resource.data.createdAt == request.time;
       }
 
       match /friends/{friendUid} {
         allow read: if isMe(uid);
         allow create, update: if (isMe(uid) || isMe(friendUid))
           && (accepted(uid, friendUid) || accepted(friendUid, uid))
-          && !blockedPair(uid, friendUid);
+          && !blockedPair(uid, friendUid)
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time;
         allow delete: if isMe(uid) || isMe(friendUid);
       }
     }
@@ -194,6 +199,7 @@ service cloud.firestore {
       allow get: if signedIn();
       allow list: if signedIn() && resource.data.uid == me();
       allow create: if signedIn()
+        && request.auth.token.email_verified == true
         && friendId.matches('^CX-[A-HJ-NP-Z2-9]{6}$')
         && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
         && request.resource.data.keys().hasAll(['uid', 'createdAt'])
@@ -227,8 +233,10 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['from', 'to', 'status', 'createdAt'])
         && request.resource.data.from == me()
         && request.resource.data.to != me()
+        && isText(request.resource.data.from, 128) && isText(request.resource.data.to, 128)
         && requestId == me() + '_' + request.resource.data.to
         && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
         && userExists(me()) && userExists(request.resource.data.to)
         && !blockedPair(me(), request.resource.data.to);
 
@@ -377,7 +385,9 @@ service cloud.firestore {
         return resource.data.get('messageKind', '') == 'todo'
           && changed().hasOnly(['items'])
           && d.items is map
-          && d.items.size() <= 40;
+          && d.items.size() <= 40
+          // One tap changes one item, not the whole list.
+          && d.items.diff(resource.data.get('items', {})).affectedKeys().size() <= 5;
       }
 
       // NEW: the recipient can open a mystery drop (adds only their own id).
@@ -445,12 +455,18 @@ service cloud.firestore {
       // ── Typing indicator and read receipts ──
       match /typing/{uid} {
         allow read: if inChat(chatId);
-        allow write: if inChat(chatId) && isMe(uid);
+        allow write: if inChat(chatId) && isMe(uid)
+          && request.resource.data.keys().hasOnly(['typing', 'at'])
+          && (!('typing' in request.resource.data) || request.resource.data.typing is bool)
+          && (!('at' in request.resource.data) || request.resource.data.at is timestamp);
       }
 
       match /reads/{uid} {
         allow read: if inChat(chatId);
-        allow write: if inChat(chatId) && isMe(uid);
+        allow write: if inChat(chatId) && isMe(uid)
+          && request.resource.data.keys().hasOnly(['readAt', 'at'])
+          && (!('readAt' in request.resource.data) || request.resource.data.readAt is timestamp)
+          && (!('at' in request.resource.data) || request.resource.data.at is timestamp);
       }
 
       // NEW: one small document per person per chat. The app keeps the typing
@@ -503,6 +519,8 @@ service cloud.firestore {
         && (!('isPublic' in request.resource.data) || request.resource.data.isPublic is bool)
         && isText(request.resource.data.get('authorName', ''), 40)
         && isText(request.resource.data.get('authorPhoto', ''), 2000)
+        && (request.resource.data.get('authorPhoto', '') == ''
+            || request.resource.data.authorPhoto.matches('^https://.*'))
         && isText(request.resource.data.get('text', ''), 500)
         && (request.resource.data.get('isRelay', false) == false
             || (request.resource.data.isRelay == true
@@ -523,6 +541,8 @@ service cloud.firestore {
         && (!('isPublic' in request.resource.data) || request.resource.data.isPublic is bool)
         && isText(request.resource.data.get('authorName', ''), 40)
         && isText(request.resource.data.get('authorPhoto', ''), 2000)
+        && (request.resource.data.get('authorPhoto', '') == ''
+            || request.resource.data.authorPhoto.matches('^https://.*'))
         && isText(request.resource.data.get('text', ''), 500)
         && (request.resource.data.get('isRelay', false) == false
             || (request.resource.data.isRelay == true
@@ -613,6 +633,7 @@ service cloud.firestore {
           && isText(request.resource.data.name, 40) && request.resource.data.name.size() > 0
           && isText(request.resource.data.text, 1000)
           && isText(request.resource.data.mediaUrl, 2048)
+          && (request.resource.data.mediaUrl == '' || request.resource.data.mediaUrl.matches('^https://.*'))
           && request.resource.data.mediaType in ['', 'image', 'audio']
           && (request.resource.data.text.size() > 0 || request.resource.data.mediaUrl.size() > 0)
           && request.resource.data.createdAt == request.time;
@@ -626,6 +647,27 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/calls/$(callId)).data;
     }
 
+    // A call signal carries one small WebRTC message only.
+    function validSignal(kind, p) {
+      return (kind in ['reject', 'leave'] && p.size() == 0)
+        || ((kind == 'offer' || kind == 'answer')
+            && p.keys().hasOnly(['type', 'sdp', 'join', 'state', 'seq', 'muted', 'video', 'sharing'])
+            && (!('type' in p) || p.type in ['offer', 'answer'])
+            && (!('sdp' in p) || (p.sdp is string && p.sdp.size() <= 20000))
+            && (!('join' in p) || p.join is bool)
+            && (!('state' in p) || p.state is bool)
+            && (!('seq' in p) || (p.seq is number && p.seq >= 0))
+            && (!('muted' in p) || p.muted is bool)
+            && (!('video' in p) || p.video is bool)
+            && (!('sharing' in p) || p.sharing is bool))
+        || (kind == 'candidate'
+            && p.keys().hasOnly(['candidate', 'sdpMid', 'sdpMLineIndex', 'usernameFragment'])
+            && (!('candidate' in p) || (p.candidate is string && p.candidate.size() <= 2000))
+            && (!('sdpMid' in p) || p.sdpMid == null || (p.sdpMid is string && p.sdpMid.size() <= 64))
+            && (!('sdpMLineIndex' in p) || p.sdpMLineIndex == null || (p.sdpMLineIndex is int && p.sdpMLineIndex >= 0 && p.sdpMLineIndex <= 32))
+            && (!('usernameFragment' in p) || p.usernameFragment == null || (p.usernameFragment is string && p.usernameFragment.size() <= 256)));
+    }
+
     match /calls/{callId} {
       allow read: if signedIn() && me() in resource.data.members;
 
@@ -633,6 +675,10 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['callerId', 'callerName', 'members',
              'names', 'chatId', 'type', 'status', 'createdAt'])
         && request.resource.data.callerId == me()
+        && isText(request.resource.data.callerName, 100)
+        && request.resource.data.names is map && request.resource.data.names.size() <= 100
+        && request.resource.data.members is list && request.resource.data.members.size() <= 100
+        && isText(request.resource.data.chatId, 200)
         && me() in request.resource.data.members
         && inChat(request.resource.data.chatId)
         && userExists(me())
@@ -661,10 +707,19 @@ service cloud.firestore {
           && request.resource.data.to in callData(callId).members
           && request.resource.data.kind in
                ['offer', 'answer', 'candidate', 'reject', 'leave']
-          && request.resource.data.payload is map;
+          && isText(request.resource.data.kind, 16)
+          && request.resource.data.payload is map
+          && validSignal(request.resource.data.kind, request.resource.data.payload)
+          && request.resource.data.createdAt == request.time;
         allow delete: if signedIn()
           && (resource.data.from == me() || resource.data.to == me());
       }
+    }
+
+    // ───────────── Server-only usage counters (AI and call relay) ─────────────
+
+    match /aiUsage/{uid} {
+      allow read, write: if false;
     }
 
     // ───────────── Reports ─────────────

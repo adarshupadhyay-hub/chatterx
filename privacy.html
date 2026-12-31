@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="referrer" content="no-referrer" />
+  <title>ChatterX — Privacy policy</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <style>
+    :root { color-scheme: light dark; }
+    body { margin: 0; padding: 32px 18px 56px; background: #f6f8fd; color: #172036; font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 720px; margin: 0 auto; background: #fff; border: 1px solid #dfe6f5; border-radius: 18px; padding: 28px 24px; }
+    h1 { font-size: 1.7rem; margin: 0 0 4px; }
+    h2 { font-size: 1.15rem; margin: 28px 0 6px; }
+    p, li { color: #33405c; }
+    a { color: #4f46e5; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+    .top a { text-decoration: none; font-weight: 600; }
+    .note { background: #eef2ff; border-radius: 12px; padding: 12px 14px; }
+    footer { margin-top: 28px; font-size: .9rem; color: #5a6785; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="top"><strong>ChatterX</strong><a href="./">Back to ChatterX</a></div>
+    <h1>Privacy policy</h1>
+    <p>Last updated: 31 December 2026</p>
+    <p class="note">ChatterX is a small chat app. We keep only what the app needs to work. We do not sell your data and we do not show ads.</p>
+
+    <h2>What we store</h2>
+    <ul>
+      <li><strong>Account:</strong> your email address, display name and password. Sign-in is handled by Firebase Authentication. We never see your password.</li>
+      <li><strong>Profile:</strong> name, short bio, photo, Friend ID and public/private setting. A public profile can be found in Discover.</li>
+      <li><strong>Chats and messages:</strong> messages, photos, videos, voice notes, reactions, polls, shared lists, Moments and Time Capsules that you send. They are kept in Google Firebase Firestore so your friends can read them.</li>
+      <li><strong>Media:</strong> photos, videos and voice notes are uploaded to Cloudinary and shown from there.</li>
+      <li><strong>On your device:</strong> the app keeps your chat list and settings in local storage so the app can open offline and show your saved chats. Signing out clears the saved chat list from the device.</li>
+      <li><strong>Error reports:</strong> crashes and errors are sent to Sentry. We turn off personal data and screen recording. We remove email addresses, keys and tokens before sending, and we do not send message text.</li>
+      <li><strong>AI tools:</strong> when you tap a Chatterbot or reply suggestion tool, only the text that tool needs is sent to the AI provider (Groq) through our server. No chat is sent unless you tap the tool.</li>
+      <li><strong>Usage limits:</strong> our server keeps a small counter per account for AI tools and call relay requests. It cannot be edited by users.</li>
+    </ul>
+
+    <h2>How we use it</h2>
+    <p>We use your data only to run ChatterX: to sign you in, show your chats and friends, deliver messages and calls, and keep the service safe and within its limits. We do not use your messages for advertising.</p>
+
+    <h2>Who can see it</h2>
+    <p>Your chats are visible to the people in that chat. Group and friend-only content is visible to members and friends. Public Moments and public profiles are visible to other signed-in users. Services we rely on (Firebase, Cloudinary, Vercel, Sentry, Groq) process data for us as providers.</p>
+
+    <h2>Your choices</h2>
+    <ul>
+      <li>Turn off <strong>Public profile</strong> in your settings to hide your profile from Discover.</li>
+      <li>Use <strong>Clear saved app data</strong> to remove data stored in this browser.</li>
+      <li>Use <strong>Sign out</strong> to clear your saved chats from this device.</li>
+      <li>You can delete your messages and Moments in the app. To remove your account and its data, contact the app owner.</li>
+    </ul>
+
+    <h2 id="security">Report a security problem</h2>
+    <p>If you find a security problem, please tell us privately. Do not post details in public.</p>
+    <ul>
+      <li>Open a private report at <a href="https://github.com/adarshupadhyay-hub/chatterx/security/advisories/new" target="_blank" rel="noopener noreferrer">GitHub security advisories</a>.</li>
+      <li>For abuse by another member, use <strong>Report</strong> in the app.</li>
+    </ul>
+    <p>Please include the page or feature, what happened and steps to repeat it. Do not include other people's private messages or passwords.</p>
+
+    <footer>ChatterX · <a href="./">Open the app</a></footer>
+  </main>
+</body>
+</html>

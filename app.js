@@ -4,6 +4,43 @@ const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 const esc = value => String(value ?? '').replace(/[&<>"']/g, character => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 } [character]));
+/* Only https links are allowed for photos, media and links. */
+function safeHttps(value) {
+  const text = String(value || '').trim();
+  if (!/^https:\/\//i.test(text)) return '';
+  try {
+    const url = new URL(text);
+    return url.protocol === 'https:' ? url.href : '';
+  } catch { return ''; }
+}
+/* Password rule for new accounts only, so old passwords still work. */
+function passwordProblem(password) {
+  const text = String(password || '');
+  if (text.length < 8) return 'Choose a password with at least 8 characters.';
+  if (!/[A-Za-z]/.test(text) || !/[0-9]/.test(text)) return 'Use at least one letter and one number in your password.';
+  return '';
+}
+const UPLOAD_TYPES = {
+  image: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+  video: ['video/mp4', 'video/webm', 'video/quicktime'],
+  audio: ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/m4a']
+};
+const UPLOAD_MAX = { image: 10 * 1024 * 1024, video: 25 * 1024 * 1024, audio: 10 * 1024 * 1024 };
+function uploadProblem(file) {
+  if (!file) return 'Choose a file first.';
+  const mime = String(file.type || '').split(';')[0].trim().toLowerCase();
+  const kind = Object.keys(UPLOAD_TYPES).find(key => UPLOAD_TYPES[key].includes(mime));
+  if (!kind) return 'This file type is not allowed. Use a JPG, PNG, WebP or GIF image, an MP4, WebM or MOV video, or an audio voice note.';
+  if (file.size > UPLOAD_MAX[kind]) return `Please choose a file smaller than ${UPLOAD_MAX[kind] / (1024 * 1024)} MB.`;
+  return '';
+}
+let signingUp = false;
+function clearDeviceData(uid) {
+  try {
+    if (uid) localStorage.removeItem(`chatterx-state-${uid}`);
+    localStorage.removeItem('chatterx-last-uid');
+  } catch {}
+}
 const firebaseConfig = {
   apiKey: 'AIzaSyCzrz9vFZCg0tiiNWsRMCn5GRuiumlN9qY',
   authDomain: 'what-s-up-a0b7f.firebaseapp.com',
@@ -83,8 +120,9 @@ function cdn(url, transform) {
   return url.replace('/upload/', `/upload/${transform}/`);
 }
 function avatar(name, photo, cls = '') {
-  const img = photo ? `<img src="${esc(cdn(photo, 'c_fill,g_face,w_200,h_200,q_auto,f_auto'))}" alt="" loading="lazy" onerror="this.remove()">` : '';
-  return `<span class="avatar ${cls}"><b>${esc(initials(name))}</b>${img}</span>`;
+  const src = safeHttps(cdn(photo, 'c_fill,g_face,w_200,h_200,q_auto,f_auto'));
+  const img = src ? `<img src="${esc(src)}" alt="" loading="lazy">` : '';
+  return `<span class="avatar ${esc(cls)}"><b>${esc(initials(name))}</b>${img}</span>`;
 }
 function icon(name, cls = '') {
   return `<svg class="ic ${cls}"><use href="#i-${name}"/></svg>`;
@@ -121,8 +159,10 @@ function compressImage(file, max = 1600, quality = .82) {
 function uploadToCloudinary(file, onProgress) {
   const config = window.CHATTERX_MEDIA_CONFIG || {};
   if (!config.cloudName || !config.uploadPreset) return Promise.reject(new Error('Uploads are not set up. Add your Cloudinary details in media-config.js.'));
-  if (file.size > 25 * 1024 * 1024) return Promise.reject(new Error('Please choose a file smaller than 25 MB.'));
-  const kind = file.type.startsWith('video/') || file.type.startsWith('audio/') ? 'video' : 'image';
+  const problem = uploadProblem(file);
+  if (problem) return Promise.reject(new Error(problem));
+  const mime = String(file.type || '').split(';')[0].trim().toLowerCase();
+  const kind = mime.startsWith('video/') || mime.startsWith('audio/') ? 'video' : 'image';
   return compressImage(file).then(prepared => new Promise((resolve, reject) => {
     const body = new FormData();
     body.append('file', prepared);
@@ -133,7 +173,7 @@ function uploadToCloudinary(file, onProgress) {
     xhr.onload = () => {
       let result = {};
       try { result = JSON.parse(xhr.responseText); } catch {}
-      if (xhr.status >= 200 && xhr.status < 300 && result.secure_url) resolve({ url: result.secure_url, type: file.type.startsWith('audio/') ? 'audio' : kind });
+      if (xhr.status >= 200 && xhr.status < 300 && result.secure_url) resolve({ url: result.secure_url, type: mime.startsWith('audio/') ? 'audio' : kind });
       else reject(new Error(result.error?.message || 'Upload failed. Check that your Cloudinary upload preset is unsigned.'));
     };
     xhr.onerror = () => reject(new Error('Upload failed. Check your connection.'));
@@ -144,10 +184,15 @@ function uploadWithToast(file, label = 'Uploading') {
   return uploadToCloudinary(file, p => toast(`${label}… ${Math.round(p * 100)}%`));
 }
 function renderMedia(url, type = 'image') {
-  if (!/^(https:|blob:|data:(image|video|audio)\/)/i.test(url || '')) return '';
-  if (type === 'video') return `<video controls playsinline preload="metadata" src="${esc(url)}"></video>`;
-  if (type === 'audio') return `<audio controls preload="metadata" src="${esc(url)}"></audio>`;
-  return `<a class="media-link" href="${esc(url)}" target="_blank" rel="noopener"><img src="${esc(cdn(url, 'w_900,c_limit,q_auto,f_auto'))}" alt="Shared photo" loading="lazy"></a>`;
+  let src = '';
+  try {
+    const parsed = new URL(String(url || '').trim());
+    if (parsed.protocol === 'https:') src = parsed.href;
+  } catch {}
+  if (!src) return '';
+  if (type === 'video') return `<video controls playsinline preload="metadata" src="${esc(src)}"></video>`;
+  if (type === 'audio') return `<audio controls preload="metadata" src="${esc(src)}"></audio>`;
+  return `<a class="media-link" href="${esc(src)}" target="_blank" rel="noopener noreferrer"><img src="${esc(cdn(src, 'w_900,c_limit,q_auto,f_auto'))}" alt="Shared photo" loading="lazy"></a>`;
 }
 
 /* ---------- profiles ---------- */
@@ -824,19 +869,22 @@ function friendlyAuthError(error) {
   const messages = {
     'auth/email-already-in-use': 'That email already has an account. Try signing in.',
     'auth/invalid-email': 'Enter a valid email address.',
-    'auth/weak-password': 'Choose a password with at least 6 characters.',
-    'auth/user-not-found': 'No account was found for that email.',
-    'auth/wrong-password': 'That password does not match this account.',
+    'auth/weak-password': 'Choose a password with at least 8 characters, with a letter and a number.',
+    'auth/user-not-found': 'Email or password is incorrect.',
+    'auth/wrong-password': 'Email or password is incorrect.',
     'auth/invalid-credential': 'Email or password is incorrect.',
+    'auth/missing-password': 'Enter your password.',
+    'auth/missing-email': 'Enter your email address.',
     'auth/too-many-requests': 'Too many attempts. Wait a moment, then try again.',
     'auth/operation-not-allowed': 'Email/password sign-in is not enabled for this app.',
-    'auth/unauthorized-domain': `This site (${location.hostname}) is not authorized for sign-in. Add it to Firebase Authentication’s authorized domains.`,
+    'auth/unauthorized-domain': 'Sign-in is not allowed from this site. The app owner must add it in Firebase Authentication.',
     'auth/invalid-api-key': 'The sign-in service is misconfigured. Check the Firebase API key in the app settings.',
     'auth/app-not-authorized': 'This app is not authorized for sign-in. Check the Firebase project configuration.',
     'auth/user-disabled': 'This account has been disabled. Contact the app owner for help.',
     'auth/network-request-failed': 'Could not reach the sign-in service. Check your connection and try again.'
   };
-  return messages[error?.code] || error?.message || 'Could not sign in. Please try again.';
+  // Never show raw server errors: they can reveal which emails exist or how the backend is set up.
+  return messages[error?.code] || 'Could not sign in. Please try again.';
 }
 
 function makeFriendId() {
@@ -965,6 +1013,9 @@ function startAuthentication() {
   try {
     if (!window.firebase?.auth || !window.firebase?.firestore) throw new Error('The sign-in service did not load. Check your connection and refresh.');
     if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+    if (window.CHATTERX_APPCHECK_KEY && typeof firebase.appCheck === 'function') {
+      try { firebase.appCheck().activate(window.CHATTERX_APPCHECK_KEY, true); } catch (error) { console.warn('App Check:', error?.code || error); }
+    }
     auth = firebase.auth();
     db = firebase.firestore();
   } catch (error) {
@@ -992,20 +1043,30 @@ function startAuthentication() {
     if (!emailInput.validity.valid) return showAuthError('Enter a valid email address.');
     if (!auth) return showAuthError('The sign-in service is unavailable. Refresh the page.');
     if (signup && !$('#authName').value.trim()) return showAuthError('Enter your name to create an account.');
+    if (signup) {
+      const problem = passwordProblem(password);
+      if (problem) return showAuthError(problem);
+    }
     const button = $('#authSubmit'), originalText = signup ? 'Create account' : 'Sign in';
     button.disabled = true;
     button.textContent = signup ? 'Creating account…' : 'Signing in…';
     try {
-      let result;
       if (signup) {
-        result = await auth.createUserWithEmailAndPassword(email, password);
+        signingUp = true;
+        const result = await auth.createUserWithEmailAndPassword(email, password);
         await result.user.updateProfile({ displayName: $('#authName').value.trim() });
-      } else result = await auth.signInWithEmailAndPassword(email, password);
-      if (result.user && currentUser?.uid !== result.user.uid) restoreState(result.user);
+        // New accounts must verify their email before the first profile is saved.
+        await result.user.sendEmailVerification().catch(() => {});
+        await auth.signOut().catch(() => {});
+        showAuthError('Account created. Open the link in the email we sent, then sign in.');
+      } else {
+        await auth.signInWithEmailAndPassword(email, password);
+      }
     } catch (error) {
-      console.error('Authentication failed:', error);
+      console.error('Authentication failed:', error?.code || error);
       showAuthError(friendlyAuthError(error));
     } finally {
+      signingUp = false;
       button.disabled = false;
       button.textContent = originalText;
     }
@@ -1024,17 +1085,32 @@ function startAuthentication() {
       showAuthError(friendlyAuthError(error));
     } finally { button.disabled = false; }
   });
-  if (auth) auth.onAuthStateChanged(user => {
-    if (user && currentUser?.uid !== user.uid) { window.ChatterBot?.reset(); restoreState(user); }
-    else if (!user) {
+  if (auth) auth.onAuthStateChanged(async user => {
+    if (user) {
+      if (signingUp) return; // the sign-up code finishes the flow itself
+      if (!user.emailVerified) {
+        let hasProfile = false;
+        try { hasProfile = (await db.collection('users').doc(user.uid).get()).exists; } catch { hasProfile = true; }
+        if (!hasProfile) {
+          // A new account that has not verified yet. Old accounts keep working.
+          try { await user.sendEmailVerification(); } catch {}
+          try { await auth.signOut(); } catch {}
+          showAuthError('Verify your email first. Open the link we sent, then sign in.');
+          return;
+        }
+      }
+      if (currentUser?.uid !== user.uid) { window.ChatterBot?.reset(); restoreState(user); }
+    } else {
+      if (signingUp) return;
       window.ChatterBot?.reset();
       stopSubscriptions();
+      clearDeviceData(currentUser?.uid);
       currentUser = null; state = null;
       $('#appShell').classList.add('hidden');
       $('#authScreen').classList.remove('hidden');
     }
   }, error => {
-    console.error(error);
+    console.error('Auth check:', error?.code || error);
     showAuthError('Could not check your sign-in. Refresh and try again.');
   });
 }
@@ -1206,7 +1282,13 @@ async function handleAction(action, button) {
     case 'edit-profile': return editProfileDialog();
     case 'save-profile': return saveProfile();
     case 'change-photo': return $('#photoInput').click();
-    case 'signout': return void auth?.signOut();
+    case 'signout': {
+      const uid = ME();
+      stopSubscriptions();
+      clearDeviceData(uid);
+      currentUser = null; state = null;
+      return void auth?.signOut();
+    }
     case 'reset':
       if (confirm('Clear cached app data on this device?')) {
         localStorage.removeItem(`chatterx-state-${ME()}`);
@@ -1345,6 +1427,8 @@ async function handleAction(action, button) {
 }
 
 function initEvents() {
+  $('#dialogForm')?.addEventListener('submit', event => event.preventDefault());
+  document.addEventListener('error', event => { if (event.target?.tagName === 'IMG') event.target.remove(); }, true);
   document.addEventListener('click', event => {
     const chatButton = event.target.closest('[data-chat-id]');
     if (chatButton) return void openChat(chatButton.dataset.chatId);

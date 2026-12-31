@@ -1,8 +1,9 @@
-/* Shared checks for the AI functions: who is signed in, and how often they may ask. */
+/* Shared checks for the functions: who is signed in, who may call, and how often. */
+const crypto = require('node:crypto');
 const FIREBASE_WEB_KEY = 'AIzaSyCzrz9vFZCg0tiiNWsRMCn5GRuiumlN9qY'; // public key, same as app.js
 const PROJECT = 'what-s-up-a0b7f';
+const SITE = 'https://chatterx-nine.vercel.app/';
 const WINDOW_MS = 10 * 60 * 1000;   // one window of 10 minutes
-const documentUrl = uid => `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/users/${uid}/private/ai`;
 
 /* Returns the uid of the token owner, or null. */
 async function userOf(token) {
@@ -10,11 +11,77 @@ async function userOf(token) {
   try {
     const reply = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_WEB_KEY}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Referer: 'https://chatterx-nine.vercel.app/' },
+      headers: { 'Content-Type': 'application/json', Referer: SITE },
       body: JSON.stringify({ idToken: token })
     });
     if (!reply.ok) return null;
     return (await reply.json()).users?.[0]?.localId || null;
+  } catch {
+    return null;
+  }
+}
+
+/* Only our own site may call these functions from a browser. */
+function allowedOrigin() {
+  return process.env.ALLOWED_ORIGIN || SITE.replace(/\/$/, '');
+}
+
+/* Sets CORS headers. Returns false for another site. */
+function cors(request, response) {
+  const origin = request.headers?.origin;
+  const allowed = allowedOrigin();
+  response.setHeader('Vary', 'Origin');
+  response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+  if (origin && origin !== allowed) return false;
+  if (origin) response.setHeader('Access-Control-Allow-Origin', origin);
+  return true;
+}
+
+/* True when the body is not a plain object or is bigger than max. */
+function tooBig(body, max) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return true;
+  try {
+    return JSON.stringify(body).length > max;
+  } catch {
+    return true;
+  }
+}
+
+const base64url = value => Buffer.from(value).toString('base64url');
+let cachedToken = { key: '', token: '', expires: 0 };
+
+/* A short-lived server token for Firestore. Uses a service account from Vercel settings. */
+async function adminToken() {
+  let creds = null;
+  if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+    try { creds = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT); } catch { return null; }
+  } else if (process.env.FIREBASE_CLIENT_EMAIL && process.env.FIREBASE_PRIVATE_KEY) {
+    creds = { client_email: process.env.FIREBASE_CLIENT_EMAIL, private_key: process.env.FIREBASE_PRIVATE_KEY };
+  }
+  const email = creds?.client_email;
+  const key = String(creds?.private_key || '').replace(/\\n/g, '\n');
+  if (!email || !key) return null;
+  const cacheKey = email + key.slice(-40);
+  if (cachedToken.key === cacheKey && cachedToken.expires > Date.now() + 60000) return cachedToken.token;
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const head = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+    const claim = base64url(JSON.stringify({
+      iss: email, scope: 'https://www.googleapis.com/auth/datastore',
+      aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600
+    }));
+    const sign = crypto.createSign('RSA-SHA256').update(`${head}.${claim}`).sign(key).toString('base64url');
+    const reply = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${head}.${claim}.${sign}` }).toString()
+    });
+    if (!reply.ok) return null;
+    const data = await reply.json();
+    if (!data?.access_token) return null;
+    cachedToken = { key: cacheKey, token: data.access_token, expires: Date.now() + Number(data.expires_in || 3600) * 1000 };
+    return data.access_token;
   } catch {
     return null;
   }
@@ -25,33 +92,42 @@ const numbers = node => ({
   count: Number(node?.mapValue?.fields?.count?.integerValue || 0)
 });
 
-/* Counts one use of `feature` for this user. Returns { ok, retryAfter }.
-   Stored in the user's own private document, so Firestore rules allow it.
-   If the store cannot be reached, the request is allowed, so the app still works. */
-async function countUse(uid, token, feature, limit) {
-  const url = documentUrl(uid);
+/* Counts one use of `feature` for this user. Returns { ok, retryAfter } or { ok: false, unavailable: true }.
+   The counter lives in the server-only aiUsage collection, so users cannot edit or reset it.
+   If the store or the server key is missing, the request is refused. Errors never give free use. */
+async function countUse(uid, feature, limit) {
+  const token = await adminToken();
+  if (!token) return { ok: false, unavailable: true };
+  const url = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/aiUsage/${encodeURIComponent(uid)}`;
   const headers = { Authorization: `Bearer ${token}` };
   try {
-    const read = await fetch(`${url}?mask.fieldPaths=${feature}`, { headers });
-    const exists = read.status !== 404;
-    if (exists && !read.ok) return { ok: true };
-    const doc = exists ? await read.json() : null;
-    const now = Date.now();
-    let { start, count } = exists ? numbers(doc?.fields?.[feature]) : { start: 0, count: 0 };
-    if (!start || now - start >= WINDOW_MS) { start = now; count = 0; }
-    if (count >= limit) return { ok: false, retryAfter: Math.max(60, Math.ceil((start + WINDOW_MS - now) / 1000)) };
-    count += 1;
-    const write = await fetch(`${url}?updateMask.fieldPaths=${feature}`, {
-      method: 'PATCH',
-      headers: { ...headers, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields: { [feature]: { mapValue: { fields: {
-        start: { integerValue: String(start) }, count: { integerValue: String(count) }
-      } } } } })
-    });
-    if (!write.ok) return { ok: true };
-    return { ok: true, remaining: limit - count };
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const read = await fetch(url, { headers });
+      if (read.status !== 404 && !read.ok) return { ok: false, unavailable: true };
+      const exists = read.status !== 404;
+      const doc = exists ? await read.json() : null;
+      const now = Date.now();
+      let { start, count } = exists ? numbers(doc?.fields?.[feature]) : { start: 0, count: 0 };
+      if (!start || now - start >= WINDOW_MS) { start = now; count = 0; }
+      if (count >= limit) return { ok: false, retryAfter: Math.max(60, Math.ceil((start + WINDOW_MS - now) / 1000)) };
+      count += 1;
+      // A precondition stops two parallel requests from both using the same count.
+      const guard = exists && doc?.updateTime
+        ? `&currentDocument.updateTime=${encodeURIComponent(doc.updateTime)}`
+        : '&currentDocument.exists=false';
+      const write = await fetch(`${url}?updateMask.fieldPaths=${feature}${guard}`, {
+        method: 'PATCH',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: { [feature]: { mapValue: { fields: {
+          start: { integerValue: String(start) }, count: { integerValue: String(count) }
+        } } } } })
+      });
+      if (write.ok) return { ok: true, remaining: limit - count };
+      if (![400, 409, 412].includes(write.status)) return { ok: false, unavailable: true };
+    }
+    return { ok: false, unavailable: true };
   } catch {
-    return { ok: true };
+    return { ok: false, unavailable: true };
   }
 }
 
@@ -59,4 +135,4 @@ const waitText = seconds => seconds >= 120
   ? `${Math.ceil(seconds / 60)} minutes`
   : 'a minute';
 
-module.exports = { userOf, countUse, waitText, WINDOW_MS };
+module.exports = { userOf, countUse, waitText, WINDOW_MS, cors, tooBig, adminToken, allowedOrigin };

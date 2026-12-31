@@ -1,36 +1,47 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const crypto = require('node:crypto');
 const handler = require('../api/chatbot.js');
 const bot = require('../chatbot.js');
 
-let sent;
+const { privateKey } = crypto.generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' }
+});
+const serviceAccount = JSON.stringify({ client_email: 'svc@test.iam.gserviceaccount.com', private_key: privateKey });
+
+let sent, store;
 function fake({ auth = 200, groq = 200, content = ' Hi there ', used = 0 } = {}) {
   sent = null;
-  const store = used ? { chatbot: { start: Date.now(), count: used } } : {};
+  store = used ? { chatbot: { start: Date.now(), count: used } } : {};
   global.fetch = async (url, options) => {
+    if (url.includes('oauth2.googleapis.com/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'admin-token', expires_in: 3600 }) };
     if (url.includes('identitytoolkit')) return { ok: auth === 200, status: auth, json: async () => ({ users: [{ localId: 'u1' }] }) };
     if (url.includes('firestore.googleapis.com')) {
+      if (!/Bearer admin-token/.test(options?.headers?.Authorization || '')) return { ok: false, status: 401, json: async () => ({}) };
       const feature = (url.match(/fieldPaths=(\w+)/) || [])[1];
       if (options?.method === 'PATCH') {
         const fields = JSON.parse(options.body).fields[feature].mapValue.fields;
         store[feature] = { start: Number(fields.start.integerValue), count: Number(fields.count.integerValue) };
         return { ok: true, status: 200, json: async () => ({}) };
       }
-      const row = store[feature];
+      if (!url.includes('/documents/aiUsage/u1')) return { ok: false, status: 404, json: async () => ({}) };
+      const row = store.chatbot;
       if (!row) return { ok: false, status: 404, json: async () => ({}) };
-      return { ok: true, status: 200, json: async () => ({ fields: { [feature]: { mapValue: { fields: {
+      return { ok: true, status: 200, json: async () => ({ updateTime: 't1', fields: { chatbot: { mapValue: { fields: {
         start: { integerValue: String(row.start) }, count: { integerValue: String(row.count) } } } } } }) };
     }
     sent = JSON.parse(options.body);
     return { ok: groq === 200, status: groq, json: async () => ({ choices: [{ message: { content } }] }) };
   };
 }
-async function call(body, { token = 't', method = 'POST' } = {}) {
-  const r = { code: 200, setHeader() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, end() { return this; } };
-  await handler({ method, headers: token ? { authorization: 'Bearer ' + token } : {}, body }, r);
+async function call(body, { token = 't', method = 'POST', headers = {} } = {}) {
+  const r = { code: 200, headers: {}, setHeader(k, v) { this.headers[k] = v; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; }, end() { return this; } };
+  await handler({ method, headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), ...headers }, body }, r);
   return r;
 }
-test.beforeEach(() => { process.env.GROQ_API_KEY = 'k'; fake(); });
+test.beforeEach(() => { process.env.GROQ_API_KEY = 'k'; process.env.FIREBASE_SERVICE_ACCOUNT = serviceAccount; fake(); });
 
 test('only signed-in people can use the bot', async () => {
   assert.equal((await call({ mode: 'ask', text: 'hi' }, { token: '' })).code, 401);
@@ -62,6 +73,29 @@ test('stops one person after 40 questions in 10 minutes', async () => {
   fake({ used: 40 });
   assert.equal((await call({ mode: 'ask', text: 'hi' })).code, 429);
   assert.equal(sent, null);
+});
+test('the limit counter is server only, and a missing or broken store refuses use', async () => {
+  delete process.env.FIREBASE_SERVICE_ACCOUNT;
+  assert.equal((await call({ mode: 'ask', text: 'hi' })).code, 503);
+  assert.equal(sent, null);
+  process.env.FIREBASE_SERVICE_ACCOUNT = serviceAccount;
+  global.fetch = async url => {
+    if (url.includes('oauth2.googleapis.com/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'admin-token', expires_in: 3600 }) };
+    if (url.includes('identitytoolkit')) return { ok: true, status: 200, json: async () => ({ users: [{ localId: 'u1' }] }) };
+    return { ok: false, status: 500, json: async () => ({}) };
+  };
+  assert.equal((await call({ mode: 'ask', text: 'hi' })).code, 503);
+  assert.equal(sent, null);
+});
+test('other websites are blocked, and huge or wrong bodies are refused', async () => {
+  const evil = await call({ mode: 'ask', text: 'hi' }, { headers: { origin: 'https://evil.example' } });
+  assert.equal(evil.code, 403);
+  assert.equal(sent, null);
+  const ours = await call({ mode: 'ask', text: 'hi' }, { headers: { origin: 'https://chatterx-nine.vercel.app' } });
+  assert.equal(ours.code, 200);
+  assert.equal(ours.headers['Access-Control-Allow-Origin'], 'https://chatterx-nine.vercel.app');
+  assert.equal((await call({ mode: 'ask', text: 'x'.repeat(70 * 1024) })).code, 400);
+  assert.equal((await call({ mode: 'ask', text: 'hi' }, { method: 'OPTIONS' })).code, 204);
 });
 test('rejects bad requests and reports limits', async () => {
   assert.equal((await call({ mode: 'nope', text: 'x' })).code, 400);

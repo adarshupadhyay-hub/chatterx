@@ -3,10 +3,15 @@
 (function () {
   const stepsFor = signup => (signup ? ['name', 'email', 'password'] : ['email', 'password']);
   // Why the current step cannot be left yet, or '' when it can.
-  function stepProblem(step, value) {
+  function stepProblem(step, value, signup = false) {
     const text = String(value || '').trim();
     if (step === 'name') return text ? '' : 'Enter your name to create an account.';
     if (step === 'email') return /^\S+@\S+\.\S+$/.test(text) ? '' : 'Enter a valid email address.';
+    if (step === 'password' && signup) {
+      const password = String(value || '');
+      if (password.length < 8) return 'Choose a password with at least 8 characters.';
+      if (!/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) return 'Use at least one letter and one number in your password.';
+    }
     return '';
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = { stepsFor, stepProblem };
@@ -44,7 +49,7 @@
       if (at === steps.length - 1) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      const problem = stepProblem(steps[at], input(steps[at]).value);
+      const problem = stepProblem(steps[at], input(steps[at]).value, signup());
       find('#authError').textContent = problem;
       if (!problem) show(at + 1, true);
     }, true);

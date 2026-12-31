@@ -1,5 +1,5 @@
 /* ChatterX Chatterbot (Vercel function). The Groq key stays on the server. */
-const { userOf, countUse, waitText } = require('./_limit.js');
+const { userOf, countUse, waitText, cors, tooBig } = require('./_limit.js');
 const LIMIT = 40; // questions for one person in 10 minutes
 const LANGUAGES = ['English', 'Hindi', 'Bengali', 'Marathi', 'Tamil', 'Telugu', 'Gujarati', 'Kannada', 'Malayalam', 'Punjabi', 'Urdu', 'Spanish', 'French', 'German', 'Japanese', 'Arabic'];
 const BEST = { model: 'openai/gpt-oss-120b', reasoning_effort: 'medium', max_completion_tokens: 2500 };
@@ -46,12 +46,12 @@ function conversation(body) {
 }
 
 module.exports = async (request, response) => {
-  response.setHeader('Access-Control-Allow-Origin', process.env.ALLOWED_ORIGIN || '*');
-  response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   const fail = (code, error) => response.status(code).json({ error });
+  response.setHeader('Cache-Control', 'no-store');
+  if (!cors(request, response)) return fail(403, 'This site is not allowed.');
   if (request.method === 'OPTIONS') return response.status(204).end();
   if (request.method !== 'POST') return fail(405, 'Use POST.');
+  if (tooBig(request.body, 64 * 1024)) return fail(400, 'The request is too big or not valid.');
   try {
     const token = String(request.headers.authorization || '').replace(/^Bearer /, '');
     const uid = await userOf(token);
@@ -60,7 +60,8 @@ module.exports = async (request, response) => {
     const messages = conversation(request.body);
     if (!messages) return fail(400, 'There is nothing to work on yet.');
     if (!process.env.GROQ_API_KEY) return fail(500, 'Chatterbot is not set up yet.');
-    const allowance = await countUse(uid, token, 'chatbot', LIMIT);
+    const allowance = await countUse(uid, 'chatbot', LIMIT);
+    if (allowance.unavailable) return fail(503, 'Chatterbot is not set up yet.');
     if (!allowance.ok) {
       response.setHeader('Retry-After', String(allowance.retryAfter));
       return fail(429, `You have asked Chatterbot a lot. Try again in ${waitText(allowance.retryAfter)}.`);

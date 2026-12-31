@@ -11,3 +11,9 @@ test('a step is only left when its field is usable', () => {
   assert.ok(stepProblem('email', 'riya@'));
   assert.equal(stepProblem('email', ' riya@example.com '), '');
 });
+test('new accounts need a strong password, old accounts still sign in', () => {
+  assert.ok(stepProblem('password', 'short1', true));
+  assert.ok(stepProblem('password', 'onlyletters', true));
+  assert.equal(stepProblem('password', 'goodpass1', true), '');
+  assert.equal(stepProblem('password', 'old6ch', false), '');
+});

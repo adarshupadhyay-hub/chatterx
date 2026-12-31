@@ -1,5 +1,5 @@
 /* ChatterX reply suggestions (Vercel function). The Groq key stays on the server. */
-const { userOf, countUse, waitText } = require('./_limit.js');
+const { userOf, countUse, waitText, cors, tooBig } = require('./_limit.js');
 const LIMIT = 20; // suggestions for one person in 10 minutes
 const PROMPT = 'You suggest replies in a chat app. Lines start with "Me:" or "Friend:". ' +
   'Write exactly 3 short, different replies that "Me" could send next, in the language of the chat. ' +
@@ -14,12 +14,12 @@ function clean(content) {
 }
 
 module.exports = async (request, response) => {
-  response.setHeader('Access-Control-Allow-Origin', process.env.ALLOWED_ORIGIN || '*');
-  response.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
   const fail = (code, error) => response.status(code).json({ error });
+  response.setHeader('Cache-Control', 'no-store');
+  if (!cors(request, response)) return fail(403, 'This site is not allowed.');
   if (request.method === 'OPTIONS') return response.status(204).end();
   if (request.method !== 'POST') return fail(405, 'Use POST.');
+  if (tooBig(request.body, 32 * 1024)) return fail(400, 'The request is too big or not valid.');
   try {
     const token = String(request.headers.authorization || '').replace(/^Bearer /, '');
     const uid = await userOf(token);
@@ -32,7 +32,8 @@ module.exports = async (request, response) => {
       .map(m => `${m.mine ? 'Me' : 'Friend'}: ${m.text.replace(/\s+/g, ' ').trim().slice(0, 500)}`);
     if (!lines.length) return fail(400, 'There is no text to reply to yet.');
     if (!process.env.GROQ_API_KEY) return fail(500, 'Suggestions are not set up yet.');
-    const allowance = await countUse(uid, token, 'suggest', LIMIT);
+    const allowance = await countUse(uid, 'suggest', LIMIT);
+    if (allowance.unavailable) return fail(503, 'Suggestions are not set up yet.');
     if (!allowance.ok) {
       response.setHeader('Retry-After', String(allowance.retryAfter));
       return fail(429, `You have asked for a lot of suggestions. Try again in ${waitText(allowance.retryAfter)}.`);

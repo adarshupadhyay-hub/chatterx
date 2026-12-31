@@ -125,6 +125,16 @@ Some mobile and office networks block direct connections. A free [Cloudflare TUR
 
 Crashes are sent to [Sentry](https://sentry.io/) (errors only: no screen recording, no message contents). Settings are in `sentry-config.js`. In your own copy, replace the Sentry script address in `index.html`, or remove both Sentry script lines.
 
+## Security setup
+
+These settings are needed once. None of them put a secret in the code.
+
+1. **AI and call limits (server key).** The AI and call-relay counters are kept in a server-only collection (`aiUsage`). Create a Firebase service account: Firebase Console > **Project settings** > **Service accounts** > **Generate new private key**. In Vercel > **Settings** > **Environment Variables**, add `FIREBASE_SERVICE_ACCOUNT` with the full JSON from that file (or add `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY`), then redeploy. Until this key is added, the AI tools and call relay answer "not set up yet". Client code can never write `aiUsage`.
+2. **App Check (monitor mode first).** In Firebase Console > **App Check**, register the web app with **reCAPTCHA v3** (create a key in the Google reCAPTCHA console). Put the public site key in `app-check-config.js` as `window.CHATTERX_APPCHECK_KEY`. Keep App Check in **Monitor** mode first; switch to **Enforce** later for Authentication, Firestore and App Check. The key is public.
+3. **Cloudinary upload preset.** In Cloudinary > **Settings** > **Upload**, edit the unsigned preset `chatterx`: set signing mode to **Unsigned**, allowed formats to `jpg,jpeg,png,webp,gif,mp4,webm,mov,mp3,ogg,wav,m4a`, max file size to `25 MB`, and disable **Allow arbitrary formats**. The app also checks type and size (images 10 MB, video 25 MB, audio 10 MB).
+4. **Firestore rules.** Publish `firestore.rules` in Firebase Console > **Firestore Database** > **Rules**. New accounts must verify their email before their first profile is saved; existing accounts keep working. Also set **Authentication > Settings > Password policy** to at least 8 characters if your project shows that option.
+5. **Vercel headers.** `vercel.json` adds HSTS, nosniff, Referrer-Policy, X-Frame-Options and a Content-Security-Policy in **Report-Only** mode first. Check the browser console reports before switching it to enforcing.
+
 ## Deploying
 
 Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, which the camera, microphone and notifications need. Add your domain under **Firebase Authentication > Settings > Authorized domains**.
@@ -150,6 +160,9 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 | `firestore.rules` | Database security rules |
 | `sw.js` | Offline app shell and notification clicks |
 | `manifest.webmanifest`, `icon.svg` | Home screen install |
+| `privacy.html` | Privacy policy and security report page |
+| `vercel.json` | Security headers for Vercel |
+| `app-check-config.js` | Public reCAPTCHA v3 site key for App Check |
 
 ## Known limitations
 
@@ -157,5 +170,5 @@ Upload the files to any static host, such as GitHub Pages or Vercel. Use HTTPS, 
 - Calls only ring while ChatterX is open.
 - Phone browsers cannot share the screen, and only some let you switch the speaker.
 - Group calls connect every member directly, so large groups need a fast connection.
-- Uploads are limited to 25 MB per file.
+- Uploads are limited to 25 MB per file. Images must be JPG, PNG, WebP or GIF (10 MB), video MP4, WebM or MOV (25 MB), and audio voice notes (10 MB).
 - Offline, ChatterX opens from the saved copy on your device and shows your saved chat list. You cannot open chats or send messages until you are back online.

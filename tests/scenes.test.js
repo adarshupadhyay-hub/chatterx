@@ -1,7 +1,13 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const crypto = require('node:crypto');
 const { sceneFor } = require('../scenes.js');
 const handler = require('../api/chatbot.js');
+const { privateKey } = crypto.generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' }
+});
 
 test('each page has its own background, orbit keeps its own', () => {
   const pages = ['chats', 'moments', 'discover', 'capsules', 'profile'].map(sceneFor);
@@ -13,7 +19,9 @@ test('each page has its own background, orbit keeps its own', () => {
 async function ask(groq) {
   const real = global.fetch, sent = [];
   process.env.GROQ_API_KEY = 'x';
+  process.env.FIREBASE_SERVICE_ACCOUNT = JSON.stringify({ client_email: 'svc@test.iam.gserviceaccount.com', private_key: privateKey });
   global.fetch = async (url, options) => {
+    if (url.includes('oauth2.googleapis.com/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'admin-token', expires_in: 3600 }) };
     if (url.includes('identitytoolkit')) return { ok: true, json: async () => ({ users: [{ localId: 'u1' }] }) };
     if (url.includes('firestore.googleapis.com')) return options?.method === 'PATCH'
       ? { ok: true, status: 200, json: async () => ({}) }

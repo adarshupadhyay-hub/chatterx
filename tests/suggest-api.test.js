@@ -1,17 +1,26 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const crypto = require('node:crypto');
 const handler = require('../api/suggest.js');
+
+const { privateKey } = crypto.generateKeyPairSync('rsa', {
+  modulusLength: 2048,
+  privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  publicKeyEncoding: { type: 'spki', format: 'pem' }
+});
+const serviceAccount = JSON.stringify({ client_email: 'svc@test.iam.gserviceaccount.com', private_key: privateKey });
 
 function res() {
   return { code: 200, headers: {}, body: undefined,
     setHeader(k, v) { this.headers[k] = v; }, status(c) { this.code = c; return this; },
     json(b) { this.body = b; return this; }, end() { return this; } };
 }
-let sent;
+let sent, store;
 function fake({ auth = 200, groq = 200, content = 'Sure!\nSounds good\nMaybe later', used = 0 } = {}) {
   sent = null;
-  const store = used ? { suggest: { start: Date.now(), count: used } } : {};
+  store = used ? { suggest: { start: Date.now(), count: used } } : {};
   global.fetch = async (url, options) => {
+    if (url.includes('oauth2.googleapis.com/token')) return { ok: true, status: 200, json: async () => ({ access_token: 'admin-token', expires_in: 3600 }) };
     if (url.includes('identitytoolkit')) return { ok: auth === 200, status: auth, json: async () => ({ users: [{ localId: 'u1' }] }) };
     if (url.includes('firestore.googleapis.com')) {
       const feature = (url.match(/fieldPaths=(\w+)/) || [])[1];
@@ -20,9 +29,9 @@ function fake({ auth = 200, groq = 200, content = 'Sure!\nSounds good\nMaybe lat
         store[feature] = { start: Number(fields.start.integerValue), count: Number(fields.count.integerValue) };
         return { ok: true, status: 200, json: async () => ({}) };
       }
-      const row = store[feature];
+      const row = store.suggest;
       if (!row) return { ok: false, status: 404, json: async () => ({}) };
-      return { ok: true, status: 200, json: async () => ({ fields: { [feature]: { mapValue: { fields: {
+      return { ok: true, status: 200, json: async () => ({ updateTime: 't1', fields: { suggest: { mapValue: { fields: {
         start: { integerValue: String(row.start) }, count: { integerValue: String(row.count) } } } } } }) };
     }
     sent = JSON.parse(options.body);
@@ -30,12 +39,12 @@ function fake({ auth = 200, groq = 200, content = 'Sure!\nSounds good\nMaybe lat
   };
 }
 const msg = [{ mine: false, text: 'Lunch today?' }];
-async function call({ method = 'POST', token = 't', body = { messages: msg } } = {}) {
+async function call({ method = 'POST', token = 't', body = { messages: msg }, headers = {} } = {}) {
   const r = res();
-  await handler({ method, headers: token ? { authorization: 'Bearer ' + token } : {}, body }, r);
+  await handler({ method, headers: { ...(token ? { authorization: 'Bearer ' + token } : {}), ...headers }, body }, r);
   return r;
 }
-test.beforeEach(() => { process.env.GROQ_API_KEY = 'k'; fake(); });
+test.beforeEach(() => { process.env.GROQ_API_KEY = 'k'; process.env.FIREBASE_SERVICE_ACCOUNT = serviceAccount; fake(); });
 
 test('preflight and method', async () => {
   assert.equal((await call({ method: 'OPTIONS' })).code, 204);
@@ -52,6 +61,11 @@ test('rejects empty or junk messages', async () => {
   assert.equal((await call({ body: { messages: [null, { text: 5 }, { text: '  ' }] } })).code, 400);
   assert.equal((await call({ body: null })).code, 400);
 });
+test('only our site may call, and big bodies are refused', async () => {
+  assert.equal((await call({ headers: { origin: 'https://evil.example' } })).code, 403);
+  assert.equal(sent, null);
+  assert.equal((await call({ body: { messages: [{ mine: false, text: 'x'.repeat(40 * 1024) }] } })).code, 400);
+});
 test('sends only the last 10, each cut to 500 characters', async () => {
   const messages = Array.from({ length: 14 }, (_, i) => ({ mine: false, text: `m${i} ` + 'x'.repeat(900) }));
   await call({ body: { messages } });
@@ -65,6 +79,11 @@ test('stops one person after 20 asks in 10 minutes, and counts each ask', async 
   assert.ok(sent);
   fake({ used: 20 });
   assert.equal((await call()).code, 429);
+  assert.equal(sent, null);
+});
+test('a missing server key refuses use', async () => {
+  delete process.env.FIREBASE_SERVICE_ACCOUNT;
+  assert.equal((await call()).code, 503);
   assert.equal(sent, null);
 });
 test('passes on the limit, reports a missing key', async () => {

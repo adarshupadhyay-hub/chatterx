@@ -101,7 +101,7 @@ function reactionsMarkup(message) {
   Object.entries(message.reactions || {}).forEach(([uid, emoji]) => { (by[emoji] = by[emoji] || []).push(uid); });
   const keys = Object.keys(by);
   if (!keys.length) return '';
-  return `<div class="reactions">${keys.map(e => `<button type="button" class="reaction ${by[e].includes(ME()) ? 'mine' : ''}" data-action="react" data-id="${esc(message.id)}" data-emoji="${e}" title="${esc(by[e].map(u => nameOf(u, 'Someone')).join(', '))}">${e}<span>${by[e].length}</span></button>`).join('')}</div>`;
+  return `<div class="reactions">${keys.map(e => `<button type="button" class="reaction ${by[e].includes(ME()) ? 'mine' : ''}" data-action="react" data-id="${esc(message.id)}" data-emoji="${esc(e)}" title="${esc(by[e].map(u => nameOf(u, 'Someone')).join(', '))}">${esc(e)}<span>${by[e].length}</span></button>`).join('')}</div>`;
 }
 async function setReaction(id, emoji) {
   const chat = getChat(), message = chat?.messages.find(m => m.id === id);

@@ -291,6 +291,7 @@
           <div class="settings-card hidden" id="installCard"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-plus"/></svg></span><div><strong>Install ChatterX</strong><p>Open it from your home screen like any app.</p></div></div><button class="button-primary" type="button" data-action="install-app">Install</button></div>
           <div class="settings-card bow-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-moon"/></svg></span><div><strong>Appearance</strong><p>Tap, or pull back and let go.</p></div></div><div class="bow-slot"><button type="button" id="appBow"></button></div><div class="theme-picker hidden"><button class="theme-option" data-theme="dark" aria-label="Dark theme"><svg class="ic"><use href="#i-moon"/></svg></button><button class="theme-option" data-theme="light" aria-label="Light theme"><svg class="ic"><use href="#i-sun"/></svg></button></div></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-globe"/></svg></span><div><strong>Public profile</strong><p>Show up in Discover and share Moments with everyone. When off, only friends see your Moments.</p></div></div><label class="toggle"><input id="publicToggle" type="checkbox" checked><span></span></label></div>
+          <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-lock"/></svg></span><div><strong>Privacy and security</strong><p>Read the privacy policy or report a security problem.</p></div></div><a class="button-secondary" href="privacy.html" target="_blank" rel="noopener">Open</a></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-logout"/></svg></span><div><strong>Account</strong><p>Sign out of ChatterX on this device.</p></div></div><button class="button-secondary" data-action="signout">Sign out</button></div>
           <div class="settings-card"><div class="setting-copy"><span class="setting-icon"><svg class="ic"><use href="#i-trash"/></svg></span><div><strong>Clear saved app data</strong><p>Remove cached data stored in this browser.</p></div></div><button class="text-button danger" data-action="reset">Reset</button></div>
         </div>
@@ -318,13 +319,14 @@
       <form id="authForm" novalidate>
         <label class="auth-label hidden" id="nameField">Your name<input id="authName" class="dialog-input" type="text" autocomplete="name" maxlength="40" placeholder="Your name"></label>
         <label class="auth-label">Email address<input id="authEmail" class="dialog-input" type="email" autocomplete="email" required placeholder="you@example.com"></label>
-        <label class="auth-label">Password<input id="authPassword" class="dialog-input" type="password" autocomplete="current-password" required minlength="6" placeholder="At least 6 characters"><button type="button" id="peek">Show</button></label>
+        <label class="auth-label">Password<input id="authPassword" class="dialog-input" type="password" autocomplete="current-password" required minlength="8" placeholder="At least 8 characters, with a letter and a number"><button type="button" id="peek">Show</button></label>
         <div class="auth-dots" id="authDots"></div>
         <p class="auth-error" id="authError" role="alert"></p>
         <button class="button-primary auth-submit" id="authSubmit" type="submit">Sign in</button>
       </form>
       <button class="auth-link" id="forgotPassword" type="button">Forgot password?</button>
       <p class="auth-switch"><span id="authSwitchText">New to ChatterX?</span> <button id="authModeToggle" type="button">Create an account</button></p>
+      <p class="auth-switch"><a href="privacy.html">Privacy policy</a> · <a href="privacy.html#security">Report a security problem</a></p>
     </div>
   </section>
 
@@ -412,21 +414,23 @@
   </dialog>
 
   <dialog class="app-dialog" id="appDialog">
-    <form method="dialog" id="dialogForm" onsubmit="return false">
+    <form method="dialog" id="dialogForm">
       <button type="button" class="dialog-close" aria-label="Close" data-action="dialog-back"><svg class="ic"><use href="#i-x"/></svg></button>
       <div id="dialogContent"></div>
     </form>
   </dialog>
 
-  <input id="attachmentInput" type="file" accept="image/*,video/*,audio/*" class="hidden" />
-  <input id="momentMediaInput" type="file" accept="image/*,video/*" class="hidden" />
-  <input id="photoInput" type="file" accept="image/*" class="hidden" />
+  <input id="attachmentInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime,audio/webm,audio/ogg,audio/mp4,audio/mpeg,audio/wav" class="hidden" />
+  <input id="momentMediaInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime" class="hidden" />
+  <input id="photoInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden" />
 
   <script src="sentry-config.js"></script>
   <script src="https://js.sentry-cdn.com/cc627fb6582e5133019ec3464a70d118.min.js" crossorigin="anonymous" data-lazy="no"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-check-compat.js"></script>
+  <script src="app-check-config.js" defer></script>
   <script src="media-config.js" defer></script>
   <script src="calls.js" defer></script>
   <script src="sounds.js" defer></script>
