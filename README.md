@@ -39,7 +39,7 @@ ChatterX is a social chat app that runs in the browser. It is built with plain H
 | Part | Used for |
 |---|---|
 | HTML, CSS, JavaScript | The whole interface |
-| Firebase Authentication | Email and password sign-in |
+| Firebase Authentication | Email and password sign-in, Google sign-in |
 | Cloud Firestore | Chats, profiles, posts and call signalling |
 | Cloudinary | Photo, video and audio uploads |
 | WebRTC | Voice and video calls |

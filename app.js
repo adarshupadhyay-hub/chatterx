@@ -881,6 +881,10 @@ function friendlyAuthError(error) {
     'auth/invalid-api-key': 'The sign-in service is misconfigured. Check the Firebase API key in the app settings.',
     'auth/app-not-authorized': 'This app is not authorized for sign-in. Check the Firebase project configuration.',
     'auth/user-disabled': 'This account has been disabled. Contact the app owner for help.',
+    'auth/account-exists-with-different-credential': 'That email already has an account. Sign in with your email and password.',
+    'auth/popup-closed-by-user': 'The Google window closed before sign-in finished.',
+    'auth/popup-blocked': 'Your browser blocked the Google window. Allow pop-ups for this site and try again.',
+    'auth/cancelled-popup-request': 'Another Google sign-in window is already open.',
     'auth/network-request-failed': 'Could not reach the sign-in service. Check your connection and try again.'
   };
   // Never show raw server errors: they can reveal which emails exist or how the backend is set up.
@@ -1073,6 +1077,31 @@ function startAuthentication() {
       signingUp = false;
       button.disabled = false;
       button.textContent = originalText;
+    }
+  });
+  $('#authGoogle')?.addEventListener('click', async () => {
+    showAuthError('');
+    if (!auth) return showAuthError('The sign-in service is unavailable. Refresh the page.');
+    const button = $('#authGoogle');
+    if (button.disabled) return;
+    button.disabled = true;
+    try {
+      const provider = new firebase.auth.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      await auth.signInWithPopup(provider);
+    } catch (error) {
+      const code = error?.code;
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        // No pop-up window: send the whole page to Google instead.
+        try { await auth.signInWithRedirect(provider); return; } catch (redirectError) { console.error('Google sign-in failed:', redirectError?.code || redirectError); }
+      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return;
+      } else {
+        console.error('Google sign-in failed:', code || error);
+      }
+      showAuthError(friendlyAuthError(error));
+    } finally {
+      button.disabled = false;
     }
   });
   $('#forgotPassword')?.addEventListener('click', async () => {
