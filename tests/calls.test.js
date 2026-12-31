@@ -60,9 +60,9 @@ function world(uids, seed, media = {}) {
     }
     let click;
     const timers = new Map(); let timerId = 0;
-    const notes = [], logged = [];
+    const notes = [], logged = [], botEnded = [];
     const element = () => ({ classList: { add() {}, remove() {}, toggle() {} }, dataset: {}, style: {}, append() {}, replaceChildren() {}, remove() {}, setAttribute() {}, querySelector: () => ({}) });
-    const window = {};
+    const window = { ChatterBot: { callEnded: text => botEnded.push(text) } };
     const context = {
       window, console: { warn() {}, error() {} }, CSS: { escape: s => s },
       document: { querySelector: element, createElement: element, addEventListener: (_t, fn) => { click = fn; } },
@@ -77,7 +77,8 @@ function world(uids, seed, media = {}) {
     window.ChatterCalls.init({ database: db, getUser: () => ({ uid, displayName: uid }), notify: m => notes.push(m), logCall: (_chat, text) => logged.push(text),
       getChat: () => ({ cloud: true, firestoreId: 'chat', group: true, name: 'G', members: uids }) });
     const press = action => click({ target: { closest: () => ({ dataset: { callAction: action } }) } });
-    clients[uid] = { start: type => window.ChatterCalls.start(type || 'audio'), press,
+    clients[uid] = { start: (type, meta) => window.ChatterCalls.start(type || 'audio', meta), press,
+      botEnded,
       connect: () => peers.forEach(p => { p.connectionState = 'connected'; p.onconnectionstatechange?.(); }),
       notes, logged, fire: ms => [...timers].filter(([, t]) => t.ms === ms).forEach(([key, t]) => { timers.delete(key); t.fn(); }),
       linked: () => peers.filter(p => !p.closed && p.remoteDescription && p.candidates).map(p => p.other).sort() };
@@ -157,6 +158,22 @@ test('leaving an answered group call keeps it going for the others', async () =>
   assert.equal(c.calls.call1.status, 'active');
   assert.deepEqual([c.b.linked(), c.c.linked()], [['c'], ['b']]);
   assert.deepEqual(c.a.logged, [], 'an answered call is not a missed call');
+});
+
+test('a call started by Chatterbot gives a bot message when it ends', async () => {
+  const c = world(['a', 'b'], 1);
+  await c.a.start('audio', { fromBot: true }); await settle();
+  c.b.press('accept'); await settle();
+  c.b.press('hangup'); await settle();
+  assert.deepEqual(c.a.botEnded, ['Call ended.']);
+  assert.deepEqual(c.b.botEnded, [], 'the friend did not start it with Chatterbot');
+});
+
+test('a normal call does not open Chatterbot when it ends', async () => {
+  const c = world(['a', 'b'], 1);
+  await c.a.start(); await settle();
+  c.a.press('hangup'); await settle();
+  assert.deepEqual(c.a.botEnded, []);
 });
 
 test('a call that could not be placed leaves no missed-call note', async () => {

@@ -148,7 +148,7 @@
     closeAll();
     if (target.id) { switchView('chats'); openChat(target.id); }
     else await startDirectChat(target.uid);
-    if (call) window.ChatterCalls?.start(call === 'video' ? 'video' : 'audio');
+    if (call) window.ChatterCalls?.start(call === 'video' ? 'video' : 'audio', { fromBot: true });
   }
   function choice(label, target, call) {
     const button = document.createElement('button');
@@ -174,10 +174,10 @@
         offer(order, others);
         return true;
       }
-      // Calls always wait for a tap, and so does a name that fits more than one friend.
-      if (order.do === 'chat' && found.length === 1) goTo(found[0]);
+      // One clear match opens the chat or starts the call at once; two matches ask which one.
+      if (found.length === 1) goTo(found[0], order.do === 'chat' ? '' : order.do);
       else {
-        bubble('assistant', order.do === 'chat' ? 'Which one?' : 'Tap to start the call.');
+        bubble('assistant', 'Which one?');
         offer(order, found);
       }
       return true;
@@ -226,6 +226,13 @@
     const dialog = find('#botDialog');
     ['#botDrawer', '#botSettings'].forEach(id => { if (find(id).open) find(id).close(); });
     if (!dialog.open) { orb('idle'); dialog.showModal(); }
+  }
+  // A call that Chatterbot started pops back up here when it ends.
+  function callEnded(text) {
+    if (!auth?.currentUser) return;
+    openBot();
+    bubble('assistant', text || 'Call ended.');
+    orb('idle');
   }
   function listen() {
     if (!Recognition) return bubble('problem', 'Voice is not supported in this browser. Type your question instead.');
@@ -422,7 +429,7 @@
       if (overlay.classList.contains('hidden') || overlay.classList.contains('mini')) return;
       stopWake(); closeAll();
     }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
-    window.ChatterBot = { reset };
+    window.ChatterBot = { reset, callEnded };
     find('#botSettings').addEventListener('close', () => window.speechSynthesis?.cancel());
     find('#botWakeWord').addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); saveWake(); } });
     find('#botWakeWord').addEventListener('change', saveWake);

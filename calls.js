@@ -368,7 +368,7 @@
       : error?.message || 'Could not complete the call.');
   }
   let starting = false;
-  async function start(type) {
+  async function start(type, meta = {}) {
     if (!db || !me()) return notify('Sign in before starting a call.');
     if (activeCall || pendingCall || starting) return notify('You are already in a call.');
     const chat = options.getChat();
@@ -382,7 +382,7 @@
       const names = { ...(chat.memberNames || {}), [uid]: myName() };
       members.forEach(id => { if (!names[id] && !chat.group) names[id] = options.getName?.(id) || chat.name; });
       const ref = db.collection('calls').doc();
-      activeCall = await newCall({ ref, type, members, names, ice, isCaller: true, chatId: chat.firestoreId, groupName: chat.groupName || chat.name }, stream);
+      activeCall = await newCall({ ref, type, members, names, ice, isCaller: true, fromBot: !!meta.fromBot, chatId: chat.firestoreId, groupName: chat.groupName || chat.name }, stream);
       const call = activeCall;
       processedSignals.clear();
       openScreen(call, 'Calling…');
@@ -441,12 +441,13 @@
   }
 
   // Leave the current call. A group call carries on while others are still in it.
-  async function finish(message, { remote = false } = {}) {
+  async function finish(message, { remote = false, silent = false } = {}) {
     const call = activeCall;
     if (!call) return;
     activeCall = null;
     release(call);
     closeScreen();
+    if (!silent && call.fromBot) window.ChatterBot?.callEnded?.(!message || message === 'Call ended' ? 'Call ended.' : `Call ended: ${message}.`);
     if (message) notify(message);
     if (call.placed && !call.joined.size) options.logCall?.(call.chatId, `📞 Missed ${call.type === 'video' ? 'video' : 'voice'} call`);
     if (remote) return;
@@ -591,7 +592,7 @@
 
   function init(next) {
     inboxStop?.();
-    if (activeCall) finish();
+    if (activeCall) finish('', { silent: true });
     dismissIncoming();
     options = next;
     db = next.database;
@@ -630,7 +631,7 @@
       inboxStop?.();
       inboxStop = null;
       dismissIncoming();
-      if (activeCall) finish();
+      if (activeCall) finish('', { silent: true });
     }
   };
 })();
