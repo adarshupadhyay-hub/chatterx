@@ -68,7 +68,7 @@
   function createDialog() {
     chosenDate = Date.now() + 86400000;
     const friends = state.people.map(person => `<label class="person-row check"><input type="checkbox" value="${esc(person.id)}">${avatar(person.name, person.photoURL)}<span><strong>${esc(person.name || 'Friend')}</strong></span></label>`).join('');
-    showDialog(`<h2 class="dialog-title">Create a time capsule</h2><p class="dialog-copy">Choose when it opens and who can add memories. The date and members can’t be changed later.</p><label class="field-label">Capsule name<input class="dialog-input" id="capsuleTitle" maxlength="60" placeholder="A letter to our future selves"></label><label class="field-label">A little context <span>(optional)</span><textarea class="dialog-input" id="capsuleDescription" maxlength="200" rows="2" placeholder="What are we celebrating?"></textarea></label><div class="field-label">Opens in</div><div class="chip-row" id="capsuleQuick">${quickDates.map(([label, days], i) => `<button type="button" class="filter-chip ${i === 0 ? 'selected' : ''}" data-capsule="quick" data-days="${days}">${label}</button>`).join('')}</div><input class="dialog-input" id="capsuleDate" type="datetime-local" value="${toLocalInput(chosenDate)}"><div class="field-label">Invite friends <span>(up to 19)</span></div><div class="dialog-list" id="capsuleFriends">${friends || '<p class="dialog-copy">No friends yet. You can still make a capsule for yourself.</p>'}</div><div class="dialog-actions"><button type="button" class="button-primary" data-capsule="create">Create capsule</button></div>`);
+    showDialog(`<h2 class="dialog-title">Create a time capsule</h2><p class="dialog-copy">Choose when it opens and who can add memories. The date and members can’t be changed later.</p><p class="dialog-copy">${state?.plus ? 'Your Plus plan allows unlimited capsules.' : `The free plan keeps up to ${CAPSULE_FREE_LIMIT} sealed capsules at a time. ChatterX Plus has no limit.`}</p><label class="field-label">Capsule name<input class="dialog-input" id="capsuleTitle" maxlength="60" placeholder="A letter to our future selves"></label><label class="field-label">A little context <span>(optional)</span><textarea class="dialog-input" id="capsuleDescription" maxlength="200" rows="2" placeholder="What are we celebrating?"></textarea></label><div class="field-label">Opens in</div><div class="chip-row" id="capsuleQuick">${quickDates.map(([label, days], i) => `<button type="button" class="filter-chip ${i === 0 ? 'selected' : ''}" data-capsule="quick" data-days="${days}">${label}</button>`).join('')}</div><input class="dialog-input" id="capsuleDate" type="datetime-local" value="${toLocalInput(chosenDate)}"><div class="field-label">Invite friends <span>(up to 19)</span></div><div class="dialog-list" id="capsuleFriends">${friends || '<p class="dialog-copy">No friends yet. You can still make a capsule for yourself.</p>'}</div><div class="dialog-actions"><button type="button" class="button-primary" data-capsule="create">Create capsule</button></div>`);
     $('#capsuleDate').addEventListener('input', () => $$('#capsuleQuick .filter-chip').forEach(chip => chip.classList.remove('selected')));
   }
   async function create() {
@@ -78,6 +78,15 @@
     if (!title) return toast('Give your capsule a name.');
     if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now() + 60000) return toast('Choose a date at least a minute from now.');
     if (friends.length > 19) return toast('Choose up to 19 friends.');
+    if (!state?.plus) {
+      const sealed = capsules.filter(item => item.creatorId === currentUser.uid && millis(item.unlockAt) > Date.now()).length;
+      if (sealed >= CAPSULE_FREE_LIMIT) {
+        closeDialog();
+        toast(`The free plan keeps up to ${CAPSULE_FREE_LIMIT} sealed capsules. Get ChatterX Plus for unlimited capsules.`);
+        window.openPlusDialog?.();
+        return;
+      }
+    }
     const button = $('[data-capsule="create"]');
     button.disabled = true;
     try {

@@ -104,8 +104,9 @@ async function hydrateMoment(m, again = false) {
 function momentCard(m) {
   const x = momentExtras.get(m.id) || {};
   const mine = m.authorId === ME();
-  const name = nameOf(m.authorId, m.authorName || 'Friend');
-  const photo = photoOf(m.authorId) || m.authorPhoto || '';
+  const hiddenAuthor = m.anonymous === true && !mine;
+  const name = hiddenAuthor ? 'Someone' : nameOf(m.authorId, m.authorName || 'Friend');
+  const photo = hiddenAuthor ? '' : (photoOf(m.authorId) || m.authorPhoto || '');
   const left = Math.max(0, (m.expiresAt || 0) - Date.now());
   const leftLabel = !m.expiresAt ? '' : left > 3600000 ? `${Math.round(left / 3600000)}h left` : `${Math.max(1, Math.round(left / 60000))}m left`;
   const replies = ((m.isRelay ? x.relay : x.comments) || []).filter(r => !window.Safety?.hidden(r.authorId || r.id));
@@ -145,7 +146,7 @@ function drawStories() {
   const strip = $('#storyStrip');
   if (!strip || !state) return;
   const seen = new Set(), authors = [];
-  moments.forEach(m => { if (m.authorId !== ME() && !window.Safety?.hidden(m.authorId) && !seen.has(m.authorId)) { seen.add(m.authorId); authors.push(m.authorId); } });
+  moments.forEach(m => { if (m.authorId !== ME() && !m.anonymous && !window.Safety?.hidden(m.authorId) && !seen.has(m.authorId)) { seen.add(m.authorId); authors.push(m.authorId); } });
   const mine = moments.some(m => m.authorId === ME());
   strip.classList.toggle('hidden', false);
   strip.innerHTML = `<button class="story-item" data-action="new-moment" aria-label="Create a Moment"><span class="story-ring add ${mine ? 'has' : ''}">${avatar(state.name, state.photoURL)}<i class="story-plus">${icon('plus')}</i></span><small>Your Moment</small></button>${authors.map(uid => `<button class="story-item" data-story="${esc(uid)}"><span class="story-ring has">${avatar(nameOf(uid), photoOf(uid))}</span><small>${esc(nameOf(uid).split(' ')[0])}</small></button>`).join('')}`;
@@ -155,13 +156,17 @@ function newMomentDialog(relay = false) {
   momentUpload = null;
   const canBePublic = state.publicId !== false;
   momentAudience = canBePublic ? 'public' : 'friends';
-  showDialog(`<h2 class="dialog-title">${relay ? 'Start a Moment Relay' : 'Share a Moment'}</h2><p class="dialog-copy">${relay ? 'Ask a question and let your friends add to the story.' : 'Disappears after 24 hours.'}</p>${relay ? '<label class="field-label">Your question<input class="dialog-input" id="momentPrompt" maxlength="160" placeholder="What made you smile today?"></label>' : ''}<textarea class="dialog-input" id="momentText" rows="4" maxlength="500" placeholder="${relay ? 'Add some context (optional)…' : 'What’s happening in your world?'}"></textarea><div id="momentPreview" class="moment-preview hidden"></div><div class="capsule-tools"><button type="button" class="button-secondary" data-action="moment-attach">${icon('image')}Photo or video</button></div>${canBePublic ? `<div class="segmented" role="group" aria-label="Who can see this"><button type="button" class="selected" data-action="moment-audience" data-value="public">${icon('globe')}Public</button><button type="button" data-action="moment-audience" data-value="friends">${icon('users')}Friends only</button></div>` : `<p class="dialog-copy">${icon('lock')} Your profile is private, so only friends will see this.</p>`}<div class="dialog-actions"><button type="button" class="button-primary" data-action="moment-publish">${relay ? 'Start relay' : 'Share Moment'}</button></div>`);
+  const maxText = state.plus ? 1000 : 500;
+  showDialog(`<h2 class="dialog-title">${relay ? 'Start a Moment Relay' : 'Share a Moment'}</h2><p class="dialog-copy">${relay ? 'Ask a question and let your friends add to the story.' : 'Disappears after 24 hours.'}</p>${relay ? '<label class="field-label">Your question<input class="dialog-input" id="momentPrompt" maxlength="160" placeholder="What made you smile today?"></label>' : ''}<textarea class="dialog-input" id="momentText" rows="4" maxlength="${maxText}" placeholder="${relay ? 'Add some context (optional)…' : 'What’s happening in your world?'}"></textarea><div id="momentPreview" class="moment-preview hidden"></div><div class="capsule-tools"><button type="button" class="button-secondary" data-action="moment-attach">${icon('image')}Photo or video</button></div>${canBePublic ? `<div class="segmented" role="group" aria-label="Who can see this"><button type="button" class="selected" data-action="moment-audience" data-value="public">${icon('globe')}Public</button><button type="button" data-action="moment-audience" data-value="friends">${icon('users')}Friends only</button></div>` : `<p class="dialog-copy">${icon('lock')} Your profile is private, so only friends will see this.</p>`}${state.plus ? `<label class="person-row check moment-anon"><input type="checkbox" id="momentAnon"><span><strong>Hide my name</strong><small>Others see “Someone” instead of your name.</small></span></label>` : ''}<div class="dialog-actions"><button type="button" class="button-primary" data-action="moment-publish">${relay ? 'Start relay' : 'Share Moment'}</button></div>`);
 }
 async function publishMoment() {
   const relayInput = $('#momentPrompt');
   const text = $('#momentText').value.trim(), promptText = relayInput?.value.trim() || '';
   if (relayInput && !promptText) return toast('Add a question for your relay.');
   if (!text && !momentUpload && !relayInput) return toast('Write a thought or add a photo first.');
+  const maxText = state.plus ? 1000 : 500;
+  if (text.length > maxText) return toast(`Moments can be up to ${maxText} characters.`);
+  const anon = !!$('#momentAnon')?.checked && !!state.plus;
   const button = $('[data-action="moment-publish"]'), label = button.textContent;
   button.disabled = true; button.textContent = 'Posting…';
   try {
@@ -170,11 +175,11 @@ async function publishMoment() {
     const base = {
       authorId: ME(), text, mediaUrl: media?.url || '', mediaType: media?.type || '', createdAt: stamp,
       expiresAt: firebase.firestore.Timestamp.fromDate(new Date(Date.now() + 24 * 3600 * 1000)),
-      isRelay: !!relayInput, prompt: promptText
+      isRelay: !!relayInput, prompt: promptText, anonymous: anon
     };
     const isPublic = state.publicId !== false && momentAudience === 'public';
     try {
-      await db.collection('moments').add({ ...base, isPublic, authorName: state.name, authorPhoto: state.photoURL || '' });
+      await db.collection('moments').add({ ...base, isPublic, authorName: anon ? '' : state.name, authorPhoto: anon ? '' : (state.photoURL || '') });
     } catch (error) {
       if (error.code !== 'permission-denied') throw error;
       await db.collection('moments').add(base);

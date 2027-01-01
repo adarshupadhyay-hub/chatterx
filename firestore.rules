@@ -58,6 +58,16 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/users/$(me())/friends/$(uid));
     }
 
+    // ChatterX Plus: the public plus flag is written by the server only.
+    function isPlusUser() {
+      return get(/databases/$(database)/documents/users/$(me())).data.get('plus', false) == true;
+    }
+
+    // Free Moments hold 500 characters; ChatterX Plus holds 1,000.
+    function momentTextMax() {
+      return isPlusUser() ? 1000 : 500;
+    }
+
     function chat(chatId) {
       return get(/databases/$(database)/documents/chats/$(chatId)).data;
     }
@@ -105,10 +115,11 @@ service cloud.firestore {
     function validProfile(uid) {
       let d = request.resource.data;
       return d.keys().hasOnly(['name', 'bio', 'friendId', 'isPublic', 'createdAt',
-                               'level', 'messageCount', 'theme', 'photoURL', 'plus'])
+                               'level', 'messageCount', 'theme', 'skin', 'photoURL', 'plus'])
         && isText(d.name, 40) && d.name.size() > 0
         && isText(d.get('bio', ''), 160)
         && (!('theme' in d) || d.theme in ['light', 'dark'])
+        && (!('skin' in d) || d.skin in ['', 'ocean', 'sunset', 'forest', 'rose'])
         && d.isPublic is bool
         && (!('photoURL' in d)
             || (isText(d.photoURL, 2000)
@@ -307,7 +318,7 @@ service cloud.firestore {
         && adminOf(resource.data)
         && changed().hasOnly(['name', 'participants', 'admins', 'updatedAt'])
         && isText(d.name, 50)
-        && d.participants.size() <= 100
+        && d.participants.size() <= (isPlusUser() ? 250 : 100)
         && d.admins.size() > 0
         && d.participants.hasAll(d.admins)
         && addsOnlyFriend();
@@ -516,14 +527,17 @@ service cloud.firestore {
         && userExists(me())
         && request.resource.data.keys().hasOnly(
              ['authorId', 'text', 'image', 'mediaUrl', 'mediaType', 'createdAt', 'expiresAt', 'isRelay', 'prompt', 'isPublic',
-              'authorName', 'authorPhoto'])
+              'anonymous', 'authorName', 'authorPhoto'])
         && request.resource.data.authorId == me()
         && (!('isPublic' in request.resource.data) || request.resource.data.isPublic is bool)
+        && (!('anonymous' in request.resource.data) || request.resource.data.anonymous is bool)
+        && (request.resource.data.get('anonymous', false) == false || isPlusUser())
         && isText(request.resource.data.get('authorName', ''), 40)
         && isText(request.resource.data.get('authorPhoto', ''), 2000)
         && (request.resource.data.get('authorPhoto', '') == ''
             || request.resource.data.authorPhoto.matches('^https://.*'))
-        && isText(request.resource.data.get('text', ''), 500)
+        && isText(request.resource.data.get('text', ''), 1000)
+        && request.resource.data.get('text', '').size() <= momentTextMax()
         && (request.resource.data.get('isRelay', false) == false
             || (request.resource.data.isRelay == true
                 && isText(request.resource.data.get('prompt', ''), 160)
@@ -537,15 +551,18 @@ service cloud.firestore {
         && resource.data.authorId == me()
         && request.resource.data.keys().hasOnly(
              ['authorId', 'text', 'image', 'mediaUrl', 'mediaType', 'createdAt', 'expiresAt', 'isRelay', 'prompt', 'isPublic',
-              'authorName', 'authorPhoto'])
+              'anonymous', 'authorName', 'authorPhoto'])
         && request.resource.data.authorId == resource.data.authorId
+        && (!('anonymous' in request.resource.data) || request.resource.data.anonymous is bool)
+        && (request.resource.data.get('anonymous', false) == false || isPlusUser())
         && request.resource.data.createdAt == resource.data.createdAt
         && (!('isPublic' in request.resource.data) || request.resource.data.isPublic is bool)
         && isText(request.resource.data.get('authorName', ''), 40)
         && isText(request.resource.data.get('authorPhoto', ''), 2000)
         && (request.resource.data.get('authorPhoto', '') == ''
             || request.resource.data.authorPhoto.matches('^https://.*'))
-        && isText(request.resource.data.get('text', ''), 500)
+        && isText(request.resource.data.get('text', ''), 1000)
+        && request.resource.data.get('text', '').size() <= momentTextMax()
         && (request.resource.data.get('isRelay', false) == false
             || (request.resource.data.isRelay == true
                 && isText(request.resource.data.get('prompt', ''), 160)
@@ -678,8 +695,8 @@ service cloud.firestore {
              'names', 'chatId', 'type', 'status', 'createdAt'])
         && request.resource.data.callerId == me()
         && isText(request.resource.data.callerName, 100)
-        && request.resource.data.names is map && request.resource.data.names.size() <= 100
-        && request.resource.data.members is list && request.resource.data.members.size() <= 100
+        && request.resource.data.names is map && request.resource.data.names.size() <= 250
+        && request.resource.data.members is list && request.resource.data.members.size() <= 250
         && isText(request.resource.data.chatId, 200)
         && me() in request.resource.data.members
         && inChat(request.resource.data.chatId)

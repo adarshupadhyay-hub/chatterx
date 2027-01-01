@@ -26,12 +26,17 @@ const UPLOAD_TYPES = {
   audio: ['audio/webm', 'audio/ogg', 'audio/mp4', 'audio/mpeg', 'audio/wav', 'audio/x-wav', 'audio/m4a']
 };
 const UPLOAD_MAX = { image: 10 * 1024 * 1024, video: 25 * 1024 * 1024, audio: 10 * 1024 * 1024 };
+const PLUS_UPLOAD_MAX = { image: 20 * 1024 * 1024, video: 50 * 1024 * 1024, audio: 20 * 1024 * 1024 };
+const CAPSULE_FREE_LIMIT = 5; // sealed Time Capsules for free accounts
+const GROUP_FREE_LIMIT = 100, GROUP_PLUS_LIMIT = 250; // people in one group
+const PLUS_SKINS = ['ocean', 'sunset', 'forest', 'rose'];
 function uploadProblem(file) {
   if (!file) return 'Choose a file first.';
   const mime = String(file.type || '').split(';')[0].trim().toLowerCase();
   const kind = Object.keys(UPLOAD_TYPES).find(key => UPLOAD_TYPES[key].includes(mime));
   if (!kind) return 'This file type is not allowed. Use a JPG, PNG, WebP or GIF image, an MP4, WebM or MOV video, or an audio voice note.';
-  if (file.size > UPLOAD_MAX[kind]) return `Please choose a file smaller than ${UPLOAD_MAX[kind] / (1024 * 1024)} MB.`;
+  const max = state?.plus ? PLUS_UPLOAD_MAX : UPLOAD_MAX;
+  if (file.size > max[kind]) return `Please choose a file smaller than ${max[kind] / (1024 * 1024)} MB.`;
   return '';
 }
 let signingUp = false;
@@ -51,7 +56,7 @@ const firebaseConfig = {
   measurementId: 'G-1XJQ5YHCP5'
 };
 const seed = {
-  name: '', theme: 'light', publicId: true, photoURL: '',
+  name: '', theme: 'light', skin: '', publicId: true, photoURL: '',
   bio: 'Collecting little moments and long conversations.',
   messageCount: 0, conversations: [], people: [], pinned: [], saved: [],
   lastRead: {}, orbit: {}, muteCalls: false, plus: false, plusUntil: 0
@@ -270,6 +275,7 @@ function restoreState(user) {
   $('#appShell').classList.remove('hidden');
   $('#authScreen').classList.add('hidden');
   applyTheme(state.theme);
+  applySkin(state.skin);
   $('#muteCallsToggle').checked = !!state.muteCalls;
   try { history.replaceState({ chatterxApp: true, view: 'chats', chatId: null }, ''); } catch {}
   switchView('chats', false);
@@ -308,6 +314,15 @@ function applyTheme(theme) {
   document.documentElement.dataset.theme = state.theme;
   $$('.theme-option').forEach(button => button.classList.toggle('selected', button.dataset.theme === state.theme));
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', state.theme === 'light' ? '#f6f8fd' : '#0a1128');
+}
+/* ChatterX Plus colour themes sit on top of the light or dark theme. */
+function applySkin(skin) {
+  if (!state) return;
+  state.skin = PLUS_SKINS.includes(skin) ? skin : '';
+  if (state.skin) document.documentElement.dataset.skin = state.skin;
+  else delete document.documentElement.dataset.skin;
+  try { localStorage.setItem('chatterx-skin', state.skin); } catch {}
+  $$('.skin-option').forEach(button => button.classList.toggle('selected', (button.dataset.id || '') === state.skin));
 }
 
 /* ---------- chat model ---------- */
@@ -969,8 +984,10 @@ async function setupProfile() {
     state.publicId = profile.isPublic !== false;
     state.messageCount = Math.max(state.messageCount || 0, profile.messageCount || 0);
     state.theme = profile.theme || state.theme;
+    state.skin = PLUS_SKINS.includes(profile.skin) ? profile.skin : (state.skin || '');
     if (!profile.friendId) await reserveFriendId(ref);
   }
+  applySkin(state.skin);
   save();
   drawProfile();
 }
@@ -1158,8 +1175,12 @@ function drawProfile() {
   $('#profileName').textContent = state.name;
   $('#plusBadge')?.classList.toggle('hidden', !plus);
   $('#plusCardBadge')?.classList.toggle('hidden', !plus);
-  if ($('#plusCardText')) $('#plusCardText').textContent = plus ? 'Your Plus plan is active.' : `₹${PLUS_PRICE} a month. More AI and a Plus badge.`;
+  if ($('#plusCardText')) $('#plusCardText').textContent = plus ? 'Your Plus plan is active.' : `₹${PLUS_PRICE} a month. More AI, bigger uploads and themes.`;
   if ($('#plusCardButton')) $('#plusCardButton').textContent = plus ? 'View' : 'Get Plus';
+  $$('.skin-option').forEach(button => {
+    button.classList.toggle('selected', (state.skin || '') === (button.dataset.id || ''));
+    button.classList.toggle('locked', !plus && !!button.dataset.id);
+  });
   $('#profileBio').textContent = state.bio || '';
   $('#profileMessageCount').textContent = state.messageCount || 0;
   $('#profileFriendCount').textContent = state.people.length;
@@ -1189,8 +1210,28 @@ async function loadPlan() {
   if (!state || !currentUser) return;
   state.plus = active;
   state.plusUntil = until;
+  if (!active && state.skin) {
+    applySkin('');
+    db.collection('users').doc(ME()).update({ skin: '' }).catch(() => {});
+  }
   save();
   drawProfile();
+  if (active) loadCloudPins();
+}
+async function loadCloudPins() {
+  try {
+    const snap = await db.collection('users').doc(ME()).collection('private').doc('pinned').get();
+    const ids = snap.data()?.ids;
+    if (Array.isArray(ids)) {
+      state.pinned = ids.filter(id => typeof id === 'string');
+      save(); drawChats();
+    } else saveCloudPins(); // first Plus sign-in: keep the pins from this device
+  } catch (error) { console.warn('Could not load pinned chats:', error); }
+}
+function saveCloudPins() {
+  if (!state?.plus || !db || !currentUser) return;
+  db.collection('users').doc(ME()).collection('private').doc('pinned').set({ ids: state.pinned })
+    .catch(error => console.warn('Could not save pinned chats:', error));
 }
 function openPlusDialog() {
   const active = !!state.plus;
@@ -1200,7 +1241,13 @@ function openPlusDialog() {
     <ul class="plus-list">
       <li><strong>More AI</strong><span>Chatterbot: 200 questions in 10 minutes instead of 40. Reply suggestions: 100 instead of 20.</span></li>
       <li><strong>Plus badge</strong><span>Show the Plus badge next to your name.</span></li>
-      <li><strong>More coming</strong><span>Bigger uploads, longer Moments and unlimited Capsules are coming next. Your plan covers them.</span></li>
+      <li><strong>Bigger uploads</strong><span>Photos and voice notes up to 20 MB, and videos up to 50 MB.</span></li>
+      <li><strong>Longer Moments</strong><span>Write up to 1,000 characters instead of 500.</span></li>
+      <li><strong>Hidden Moments</strong><span>Share a Moment as “Someone” without your name.</span></li>
+      <li><strong>Unlimited Capsules</strong><span>Free accounts can keep 5 sealed capsules. Plus has no limit.</span></li>
+      <li><strong>Plus themes</strong><span>Ocean, Sunset, Forest and Rose color themes.</span></li>
+      <li><strong>Bigger groups</strong><span>Up to 250 people in a group instead of 100.</span></li>
+      <li><strong>Pins everywhere</strong><span>Your pinned chats follow you to every device.</span></li>
     </ul>
     ${active ? '' : `<div class="dialog-actions"><button class="button-primary" type="button" id="plusBuy" data-action="plus-buy">Get Plus · ${price}/month</button></div><p class="small-muted">Pay with UPI, card or net banking on Razorpay. The plan renews each month and you can stop it any time.</p>`}`);
 }
@@ -1275,12 +1322,14 @@ function newChatDialog() {
   showDialog(`<h2 class="dialog-title">New message</h2><button type="button" class="person-row accent" data-action="new-group">${`<span class="avatar group">${icon('users')}</span>`}<span><strong>New group</strong><small>Chat with several friends</small></span>${icon('plus')}</button><div class="dialog-list">${state.people.map(person => personRow(person)).join('') || '<div class="empty-note"><p>You have no friends yet.</p><button class="button-primary" data-action="go-discover">Find people</button></div>'}</div>`);
 }
 function groupDialog() {
-  showDialog(`<h2 class="dialog-title">New group</h2><label class="field-label">Group name<input class="dialog-input" id="groupName" maxlength="50" placeholder="The good ones"></label><div class="field-label">Add friends</div><div class="dialog-list" id="groupFriends">${state.people.map(person => `<label class="person-row check"><input type="checkbox" value="${esc(person.id)}">${avatar(person.name, person.photoURL)}<span><strong>${esc(person.name || 'Friend')}</strong></span></label>`).join('') || '<p class="dialog-copy">Add friends first to make a group.</p>'}</div><div class="dialog-actions"><button type="button" class="button-primary" data-action="create-group">Create group</button></div>`);
+  showDialog(`<h2 class="dialog-title">New group</h2><label class="field-label">Group name<input class="dialog-input" id="groupName" maxlength="50" placeholder="The good ones"></label><div class="field-label">Add friends</div><p class="dialog-copy">${state.plus ? 'Plus groups can hold up to 250 people.' : 'Groups can hold up to 100 people. ChatterX Plus raises this to 250.'}</p><div class="dialog-list" id="groupFriends">${state.people.map(person => `<label class="person-row check"><input type="checkbox" value="${esc(person.id)}">${avatar(person.name, person.photoURL)}<span><strong>${esc(person.name || 'Friend')}</strong></span></label>`).join('') || '<p class="dialog-copy">Add friends first to make a group.</p>'}</div><div class="dialog-actions"><button type="button" class="button-primary" data-action="create-group">Create group</button></div>`);
 }
 async function createGroup() {
   const name = $('#groupName')?.value.trim(), ids = $$('#groupFriends input:checked').map(input => input.value);
   if (!name) return toast('Give your group a name.');
   if (!ids.length) return toast('Choose at least one friend.');
+  const limit = state.plus ? GROUP_PLUS_LIMIT : GROUP_FREE_LIMIT;
+  if (ids.length + 1 > limit) return toast(`Groups can hold up to ${limit} people. Choose fewer friends.`);
   try {
     const ref = await db.collection('chats').add({
       type: 'group', group: true, name: name.slice(0, 50),
@@ -1394,7 +1443,7 @@ async function handleAction(action, button) {
     case 'details': case 'chat-profile': return detailsDialog();
     case 'toggle-pin':
       state.pinned = state.pinned.includes(id) ? state.pinned.filter(item => item !== id) : [...state.pinned, id];
-      save(); drawChats(); closeDialog();
+      save(); saveCloudPins(); drawChats(); closeDialog();
       return toast(state.pinned.includes(id) ? 'Conversation pinned.' : 'Conversation unpinned.');
     case 'leave-group': {
       const chat = getChat();
@@ -1417,6 +1466,14 @@ async function handleAction(action, button) {
     }
     case 'plus-open': return openPlusDialog();
     case 'plus-buy': return buyPlus();
+    case 'skin-pick': {
+      if (!state.plus) { openPlusDialog(); return toast('Plus themes are part of ChatterX Plus.'); }
+      applySkin(button.dataset.id || '');
+      save();
+      db?.collection('users').doc(ME()).update({ skin: state.skin }).catch(() => {});
+      drawProfile();
+      return toast(state.skin ? 'Plus theme applied.' : 'Default theme applied.');
+    }
     case 'enable-notifications': return toggleNotifications();
     case 'view-saved-messages': return renderSaved();
     case 'remove-saved': state.saved.splice(Number(button.dataset.index), 1); save(); return renderSaved();

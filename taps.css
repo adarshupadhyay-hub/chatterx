@@ -70,3 +70,20 @@
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes slide-field { from { transform: translateX(24px); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .auth-screen .auth-label, .message-stream .message-bubble, .theme-option .ic { animation: none !important; } .auth-tabs::before, #dayNight::before { transition: none; } }
+
+/* ChatterX Plus themes: color palettes on top of light or dark */
+:root[data-skin="ocean"] { --primary: #0ea5e9; --primary-2: #2563eb; --accent: #22d3ee; --grad: linear-gradient(135deg, #0ea5e9 0%, #2563eb 60%, #38bdf8 100%); }
+:root[data-skin="sunset"] { --primary: #f97316; --primary-2: #e11d48; --accent: #fbbf24; --grad: linear-gradient(135deg, #f97316 0%, #e11d48 60%, #fb7185 100%); }
+:root[data-skin="forest"] { --primary: #10b981; --primary-2: #0d9488; --accent: #a3e635; --grad: linear-gradient(135deg, #10b981 0%, #0d9488 60%, #84cc16 100%); }
+:root[data-skin="rose"] { --primary: #ec4899; --primary-2: #a855f7; --accent: #fb7185; --grad: linear-gradient(135deg, #ec4899 0%, #d946ef 60%, #f472b6 100%); }
+.skin-card { flex-wrap: wrap; }
+.skin-picker { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
+.skin-option { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); font-size: 12px; font-weight: 700; }
+.skin-option::before { content: ''; width: 13px; height: 13px; border-radius: 50%; background: var(--grad); }
+.skin-option[data-id=""]::before { background: linear-gradient(135deg, #7c5cff, #a855f7); }
+.skin-option[data-id="ocean"]::before { background: linear-gradient(135deg, #0ea5e9, #2563eb); }
+.skin-option[data-id="sunset"]::before { background: linear-gradient(135deg, #f97316, #e11d48); }
+.skin-option[data-id="forest"]::before { background: linear-gradient(135deg, #10b981, #0d9488); }
+.skin-option[data-id="rose"]::before { background: linear-gradient(135deg, #ec4899, #d946ef); }
+.skin-option.selected { outline: 2px solid var(--primary); outline-offset: 1px; }
+.skin-option.locked { opacity: .55; }

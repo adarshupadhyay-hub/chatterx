@@ -72,6 +72,8 @@ test('profile rules: own verified profile only, levels step by one, no delete', 
   await assertFails(updateDoc(doc(alice, 'users/alice'), { plus: true }));
   await env.withSecurityRulesDisabled(async ctx => { await updateDoc(doc(ctx.firestore(), 'users/alice'), { plus: true }); });
   await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { name: 'Alice A' }));
+  // Put Alice back on the free plan for the tests below.
+  await env.withSecurityRulesDisabled(async ctx => { await updateDoc(doc(ctx.firestore(), 'users/alice'), { plus: false }); });
 });
 
 test('messages: members only, no spoofing, size limits, own edits only', async () => {
@@ -172,6 +174,29 @@ test('moments: friends and public only, live limit 25 hours, one like per person
   await assertSucceeds(setDoc(doc(bob, 'moments/m_alice/likes/bob'), { uid: 'bob', createdAt: serverTimestamp() }));
   await assertFails(setDoc(doc(carol, 'moments/m_alice/likes/carol'), { uid: 'carol', createdAt: serverTimestamp() }));
   await assertFails(updateDoc(doc(bob, 'moments/m_alice'), { text: 'changed' }));
+});
+
+test('Plus: longer Moments, hidden name and bigger groups; free accounts keep the old limits', async () => {
+  const alice = as('alice'), bob = as('bob');
+  const moment = (uid, name, extra = {}) => ({ authorId: uid, authorName: name, authorPhoto: '', text: 'hi', image: '', mediaUrl: '', mediaType: '', isRelay: false, isPublic: false, anonymous: false, createdAt: serverTimestamp(), expiresAt: soon(HOUR), ...extra });
+  // Free plan limits.
+  await assertFails(setDoc(doc(bob, 'moments/m_bob_long'), moment('bob', 'Bob', { text: 'x'.repeat(501) })));
+  await assertFails(setDoc(doc(bob, 'moments/m_bob_anon'), moment('bob', 'Bob', { anonymous: true, authorName: '', authorPhoto: '' })));
+  const hundred = ['alice', ...Array.from({ length: 99 }, (_, i) => 'm' + i)];
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'chats/bigfree'), { participants: hundred, type: 'group', admins: ['alice'], createdBy: 'alice', name: 'Big free', updatedAt: soon(0) });
+    await setDoc(doc(ctx.firestore(), 'chats/bigplus'), { participants: hundred, type: 'group', admins: ['alice'], createdBy: 'alice', name: 'Big plus', updatedAt: soon(0) });
+  });
+  await assertFails(updateDoc(doc(alice, 'chats/bigfree'), { participants: [...hundred, 'carol'] }));
+  // Now give Alice Plus.
+  await env.withSecurityRulesDisabled(async ctx => { await updateDoc(doc(ctx.firestore(), 'users/alice'), { plus: true }); });
+  await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { skin: 'ocean' }));
+  await assertFails(updateDoc(doc(alice, 'users/alice'), { skin: 'neon' }));
+  await assertSucceeds(setDoc(doc(alice, 'moments/m_plus_long'), moment('alice', 'Alice', { text: 'x'.repeat(800) })));
+  await assertFails(setDoc(doc(alice, 'moments/m_plus_too_long'), moment('alice', 'Alice', { text: 'x'.repeat(1001) })));
+  await assertSucceeds(setDoc(doc(alice, 'moments/m_plus_anon'), moment('alice', 'Alice', { anonymous: true, authorName: '', authorPhoto: '' })));
+  await assertSucceeds(updateDoc(doc(alice, 'chats/bigplus'), { participants: [...hundred, 'carol'] }));
+  await env.withSecurityRulesDisabled(async ctx => { await updateDoc(doc(ctx.firestore(), 'users/alice'), { plus: false, skin: '' }); });
 });
 
 test('capsules: members only, entries locked until unlock time', async () => {
