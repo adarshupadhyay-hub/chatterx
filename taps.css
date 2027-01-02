@@ -87,3 +87,7 @@
 .skin-option[data-id="rose"]::before { background: linear-gradient(135deg, #ec4899, #d946ef); }
 .skin-option.selected { outline: 2px solid var(--primary); outline-offset: 1px; }
 .skin-option.locked { opacity: .55; }
+
+/* Privacy links on the sign-in card (the .auth-switch line is hidden there). */
+.auth-legal { margin-top: 14px; text-align: center; font-size: 12px; position: relative; }
+.auth-legal a { color: inherit; }

@@ -40,10 +40,15 @@ function uploadProblem(file) {
   return '';
 }
 let signingUp = false;
+// On sign out, remove the chat list and names. Keep pins, saved messages and settings.
 function clearDeviceData(uid) {
   try {
-    if (uid) localStorage.removeItem(`chatterx-state-${uid}`);
     localStorage.removeItem('chatterx-last-uid');
+    if (!uid) return;
+    const saved = JSON.parse(localStorage.getItem(`chatterx-state-${uid}`) || 'null');
+    if (!saved) return;
+    ['conversations', 'people', 'suggestions', 'searchResults', 'requests', 'sent'].forEach(key => delete saved[key]);
+    localStorage.setItem(`chatterx-state-${uid}`, JSON.stringify(saved));
   } catch {}
 }
 const firebaseConfig = {
@@ -1104,8 +1109,9 @@ function startAuthentication() {
     const button = $('#authGoogle');
     if (button.disabled) return;
     button.disabled = true;
+    let provider;
     try {
-      const provider = new firebase.auth.GoogleAuthProvider();
+      provider = new firebase.auth.GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       await auth.signInWithPopup(provider);
     } catch (error) {

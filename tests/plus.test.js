@@ -28,7 +28,7 @@ test('rules keep the plan and the public badge server-only', () => {
   assert.match(rules, /request\.resource\.data\.get\('plus', false\) == resource\.data\.get\('plus', false\)/);
 });
 test('the service worker offers the new app files', () => {
-  assert.match(read('sw.js'), /chatterx-shell-7/);
+  assert.match(read('sw.js'), /chatterx-shell-8/);
 });
 test('Phase 2 Plus features: uploads, Moments, Capsules, themes, hidden name, pins and groups', () => {
   const app = read('app.js'), social = read('social.js'), capsule = read('capsule.js'), html = read('index.html'), css = read('taps.css'), rules = read('firestore.rules');
