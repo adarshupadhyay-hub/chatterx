@@ -63,6 +63,19 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/users/$(me())).data.get('plus', false) == true;
     }
 
+    // Shop packs: purchases/{uid}/items/{pack} is written by the payment server only.
+    function ownsPack(packId) {
+      return exists(/databases/$(database)/documents/purchases/$(me())/items/$(packId));
+    }
+
+    // Default skin, the four Plus themes, and the themes from shop packs this person owns.
+    function validSkin(skin) {
+      return skin == ''
+        || (skin in ['ocean', 'sunset', 'forest', 'rose'] && isPlusUser())
+        || (skin in ['neon', 'cyber', 'candy'] && ownsPack('neon'))
+        || (skin in ['chai', 'mint', 'sand'] && ownsPack('earth'));
+    }
+
     // Free Moments hold 500 characters; ChatterX Plus holds 1,000.
     function momentTextMax() {
       return isPlusUser() ? 1000 : 500;
@@ -119,7 +132,7 @@ service cloud.firestore {
         && isText(d.name, 40) && d.name.size() > 0
         && isText(d.get('bio', ''), 160)
         && (!('theme' in d) || d.theme in ['light', 'dark'])
-        && (!('skin' in d) || d.skin in ['', 'ocean', 'sunset', 'forest', 'rose'])
+        && (!('skin' in d) || validSkin(d.skin))
         && d.isPublic is bool
         && (!('photoURL' in d)
             || (isText(d.photoURL, 2000)
@@ -352,7 +365,14 @@ service cloud.firestore {
         let kind = d.get('messageKind', '');
         return isText(d.get('from', ''), 10)
           && isText(d.get('time', ''), 20)
-          && kind in ['', 'text', 'mystery', 'pulse', 'poll', 'todo']
+          && kind in ['', 'text', 'mystery', 'pulse', 'poll', 'todo', 'sticker']
+          && ((kind != 'sticker' && !('sticker' in d))
+              || (kind == 'sticker'
+                  && isText(d.get('sticker', ''), 40)
+                  && d.sticker.split(':').size() == 2
+                  && d.sticker.split(':')[0] in ['basics', 'desi', 'love', 'party']
+                  && d.sticker.split(':')[1].matches('^[a-z0-9]{1,20}$')
+                  && (d.sticker.split(':')[0] == 'basics' || ownsPack(d.sticker.split(':')[0]))))
           && d.get('pulsePattern', []) is list
           && d.get('pulsePattern', []).size() <= 60
           && d.get('openedBy', []) is list
@@ -424,7 +444,7 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(
                ['senderId', 'senderName', 'text', 'image', 'mediaUrl', 'mediaType', 'duration', 'pulse', 'reply', 'createdAt',
                 'from', 'time', 'messageKind', 'pulsePattern', 'openedBy', 'reactions',
-                'pollQuestion', 'pollOptions', 'votes', 'todoTitle', 'items'])
+                'pollQuestion', 'pollOptions', 'votes', 'todoTitle', 'items', 'sticker'])
           && request.resource.data.senderId == me()
           && isText(request.resource.data.get('senderName', ''), 100)
           && isText(request.resource.data.get('text', ''), 2000)
@@ -744,6 +764,14 @@ service cloud.firestore {
     // ───────────── ChatterX Plus plans (server-only writes) ─────────────
 
     match /billing/{uid} {
+      allow read: if isMe(uid);
+      allow write: if false;
+    }
+
+    // ───────────── Shop packs (server-only writes) ─────────────
+
+    // One document per owned pack, e.g. purchases/{uid}/items/desi. The payment server writes it.
+    match /purchases/{uid}/items/{packId} {
       allow read: if isMe(uid);
       allow write: if false;
     }

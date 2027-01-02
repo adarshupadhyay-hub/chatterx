@@ -30,6 +30,40 @@ const PLUS_UPLOAD_MAX = { image: 20 * 1024 * 1024, video: 50 * 1024 * 1024, audi
 const CAPSULE_FREE_LIMIT = 5; // sealed Time Capsules for free accounts
 const GROUP_FREE_LIMIT = 100, GROUP_PLUS_LIMIT = 250; // people in one group
 const PLUS_SKINS = ['ocean', 'sunset', 'forest', 'rose'];
+const SHOP_SKINS = ['neon', 'cyber', 'candy', 'chai', 'mint', 'sand'];
+const ALL_SKINS = [...PLUS_SKINS, ...SHOP_SKINS];
+const SKIN_PACK = { neon: 'neon', cyber: 'neon', candy: 'neon', chai: 'earth', mint: 'earth', sand: 'earth' };
+const STICKER_PACKS = [
+  { id: 'basics', name: 'Basics', price: 0, stickers: [
+    { id: 'hi', emoji: '👋', text: 'Hi!' }, { id: 'bye', emoji: '👋', text: 'Bye!' },
+    { id: 'yes', emoji: '👍', text: 'Yes!' }, { id: 'no', emoji: '👎', text: 'No!' },
+    { id: 'ok', emoji: '👌', text: 'OK!' }, { id: 'thanks', emoji: '🙏', text: 'Thank you' },
+    { id: 'sorry', emoji: '🥺', text: 'Sorry' }, { id: 'lol', emoji: '😂', text: 'Haha!' }
+  ] },
+  { id: 'desi', name: 'Desi', price: 19, stickers: [
+    { id: 'namaste', emoji: '🙏', text: 'Namaste' }, { id: 'chai', emoji: '☕', text: 'Chai break' },
+    { id: 'morning', emoji: '🌅', text: 'Good morning' }, { id: 'yaar', emoji: '🤙', text: 'Hey yaar' },
+    { id: 'wah', emoji: '🤩', text: 'Wah!' }, { id: 'dhoom', emoji: '🕺', text: 'Dhoom!' },
+    { id: 'bas', emoji: '✋', text: 'Bas karo' }, { id: 'shabaash', emoji: '🏆', text: 'Shabaash' }
+  ] },
+  { id: 'love', name: 'Love', price: 19, stickers: [
+    { id: 'love', emoji: '❤️', text: 'Love you' }, { id: 'miss', emoji: '🥺', text: 'Miss you' },
+    { id: 'hug', emoji: '🤗', text: 'Hug' }, { id: 'kiss', emoji: '😘', text: 'Kiss' },
+    { id: 'cutie', emoji: '🥰', text: 'Cutie' }, { id: 'forever', emoji: '💞', text: 'Forever' },
+    { id: 'goodnight', emoji: '🌙', text: 'Good night' }, { id: 'special', emoji: '🌹', text: 'You’re special' }
+  ] },
+  { id: 'party', name: 'Party', price: 29, stickers: [
+    { id: 'birthday', emoji: '🎂', text: 'Happy birthday' }, { id: 'congrats', emoji: '🎉', text: 'Congrats!' },
+    { id: 'cheers', emoji: '🥂', text: 'Cheers' }, { id: 'party', emoji: '🪩', text: 'Party time' },
+    { id: 'yay', emoji: '🙌', text: 'Yay!' }, { id: 'best', emoji: '🏆', text: 'Best day' },
+    { id: 'dance', emoji: '💃', text: 'Let’s dance' }, { id: 'treat', emoji: '🍕', text: 'Treat time' }
+  ] }
+];
+const THEME_PACKS = [
+  { id: 'neon', name: 'Neon pack', price: 29, skins: ['neon', 'cyber', 'candy'] },
+  { id: 'earth', name: 'Earth pack', price: 19, skins: ['chai', 'mint', 'sand'] }
+];
+const SHOP_PACKS = [...STICKER_PACKS, ...THEME_PACKS];
 function uploadProblem(file) {
   if (!file) return 'Choose a file first.';
   const mime = String(file.type || '').split(';')[0].trim().toLowerCase();
@@ -64,7 +98,8 @@ const seed = {
   name: '', theme: 'light', skin: '', publicId: true, photoURL: '',
   bio: 'Collecting little moments and long conversations.',
   messageCount: 0, conversations: [], people: [], pinned: [], saved: [],
-  lastRead: {}, orbit: {}, muteCalls: false, plus: false, plusUntil: 0
+  lastRead: {}, orbit: {}, muteCalls: false, plus: false, plusUntil: 0,
+  packs: [], stickerPack: ''
 };
 const PLUS_PRICE = 49; // rupees per month
 let state = null, currentUser = null, db = null, auth = null;
@@ -272,7 +307,7 @@ function restoreState(user) {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(`chatterx-state-${user.uid}`) || 'null'); } catch {}
   state = { ...JSON.parse(JSON.stringify(seed)), ...(saved || {}) };
-  ['conversations', 'people', 'pinned', 'saved'].forEach(key => { if (!Array.isArray(state[key])) state[key] = []; });
+  ['conversations', 'people', 'pinned', 'saved', 'packs'].forEach(key => { if (!Array.isArray(state[key])) state[key] = []; });
   if (!state.lastRead || typeof state.lastRead !== 'object') state.lastRead = {};
   if (!state.orbit || typeof state.orbit !== 'object') state.orbit = {};
   state.name = user.displayName || state.name || user.email?.split('@')[0] || 'You';
@@ -287,6 +322,8 @@ function restoreState(user) {
   drawProfile();
   drawChats();
   loadPlan();
+  confirmShopReturn();
+  loadOwnedPacks();
   window.Safety?.start();
   setupProfile().catch(error => {
     console.warn('Profile setup:', error);
@@ -323,7 +360,7 @@ function applyTheme(theme) {
 /* ChatterX Plus colour themes sit on top of the light or dark theme. */
 function applySkin(skin) {
   if (!state) return;
-  state.skin = PLUS_SKINS.includes(skin) ? skin : '';
+  state.skin = ALL_SKINS.includes(skin) ? skin : '';
   if (state.skin) document.documentElement.dataset.skin = state.skin;
   else delete document.documentElement.dataset.skin;
   try { localStorage.setItem('chatterx-skin', state.skin); } catch {}
@@ -461,7 +498,8 @@ function messageMarkup(message, { mine, grouped, chat, prevName }) {
   if (kind === 'mystery') {
     const opened = mine || message.openedBy?.includes(ME());
     body = opened ? esc(message.text || 'A little surprise') : `<button type="button" class="mystery-open" data-action="open-mystery" data-id="${esc(message.id)}">${icon('gift')} Tap to open</button>`;
-  } else if (kind === 'poll' && typeof pollMarkup === 'function') body = pollMarkup(message);
+  } else if (kind === 'sticker') body = stickerMarkup(message.sticker);
+  else if (kind === 'poll' && typeof pollMarkup === 'function') body = pollMarkup(message);
   else if (kind === 'todo' && typeof todoMarkup === 'function') body = todoMarkup(message);
   else body = esc(message.text || '').replace(/\n/g, '<br>');
   const media = renderMedia(message.mediaUrl || message.image, message.mediaType || (message.image ? 'image' : ''));
@@ -470,7 +508,7 @@ function messageMarkup(message, { mine, grouped, chat, prevName }) {
   const pulse = kind === 'pulse' ? `<button type="button" class="pulse-pattern" data-action="play-pulse" data-pattern="${esc((message.pulsePattern || []).join(','))}" aria-label="Play pulse">${(message.pulsePattern || []).map(n => `<i style="height:${Math.max(6, Number(n) * 4)}px"></i>`).join('')}</button>` : '';
   const hasText = kind === 'pulse' ? false : !!body;
   const avatarCell = chat.group && !mine ? `<span class="msg-avatar">${grouped ? '' : avatar(nameOf(message.senderId, message.senderName || 'Member'), photoOf(message.senderId), 'xs')}</span>` : '';
-  return `<div class="message-row ${mine ? 'mine' : 'theirs'} ${grouped ? 'grouped' : ''}" data-message-id="${esc(message.id)}">${avatarCell}<div class="message-col">${showName ? `<small class="sender-name">${esc(nameOf(message.senderId, message.senderName || 'Member'))}</small>` : ''}<div class="message-bubble ${media && !hasText ? 'media-only' : ''}">${message.reply ? `<span class="message-reply">${icon('reply')}${esc(message.reply)}</span>` : ''}${hasText ? `<span class="message-text">${body}</span>` : ''}${media}${pulse}<span class="message-meta">${esc(time)}${message.editedAt ? ' · edited' : ''}${mine && typeof tickMarkup === 'function' ? tickMarkup(message, chat) : ''}</span></div>${typeof reactionsMarkup === 'function' ? reactionsMarkup(message) : ''}<div class="message-actions"><button type="button" data-action="react-pick" data-id="${esc(message.id)}" title="React">${icon('smile')}</button><button type="button" data-action="reply-message" data-id="${esc(message.id)}" title="Reply">${icon('reply')}</button><button type="button" data-action="copy-message" data-id="${esc(message.id)}" title="Copy">${icon('copy')}</button><button type="button" data-action="save-message" data-id="${esc(message.id)}" title="Save">${icon('star')}</button>${mine && !media && kind !== 'poll' && kind !== 'todo' ? `<button type="button" data-action="edit-message" data-id="${esc(message.id)}" title="Edit">${icon('edit')}</button>` : ''}${window.ChatterExtras?.canDelete(message, chat) ? `<button type="button" data-action="delete-message" data-id="${esc(message.id)}" title="Delete" aria-label="Delete message">${icon('trash')}</button>` : ''}</div></div></div>`;
+  return `<div class="message-row ${mine ? 'mine' : 'theirs'} ${grouped ? 'grouped' : ''}" data-message-id="${esc(message.id)}">${avatarCell}<div class="message-col">${showName ? `<small class="sender-name">${esc(nameOf(message.senderId, message.senderName || 'Member'))}</small>` : ''}<div class="message-bubble ${(media && !hasText) || kind === 'sticker' ? 'media-only sticker-only' : ''}">${message.reply ? `<span class="message-reply">${icon('reply')}${esc(message.reply)}</span>` : ''}${hasText ? `<span class="message-text">${body}</span>` : ''}${media}${pulse}<span class="message-meta">${esc(time)}${message.editedAt ? ' · edited' : ''}${mine && typeof tickMarkup === 'function' ? tickMarkup(message, chat) : ''}</span></div>${typeof reactionsMarkup === 'function' ? reactionsMarkup(message) : ''}<div class="message-actions"><button type="button" data-action="react-pick" data-id="${esc(message.id)}" title="React">${icon('smile')}</button><button type="button" data-action="reply-message" data-id="${esc(message.id)}" title="Reply">${icon('reply')}</button><button type="button" data-action="copy-message" data-id="${esc(message.id)}" title="Copy">${icon('copy')}</button><button type="button" data-action="save-message" data-id="${esc(message.id)}" title="Save">${icon('star')}</button>${mine && !media && kind !== 'poll' && kind !== 'todo' && kind !== 'sticker' ? `<button type="button" data-action="edit-message" data-id="${esc(message.id)}" title="Edit">${icon('edit')}</button>` : ''}${window.ChatterExtras?.canDelete(message, chat) ? `<button type="button" data-action="delete-message" data-id="${esc(message.id)}" title="Delete" aria-label="Delete message">${icon('trash')}</button>` : ''}</div></div></div>`;
 }
 
 function drawChatHeader(chat) {
@@ -507,7 +545,7 @@ function drawMessages(stick = true) {
   });
   if (html && typeof typingMarkup === 'function') html += typingMarkup(chat);
   (chat.unsent || []).forEach(item => {
-    const text = item.text ? `<span class="message-text">${esc(item.text).replace(/\n/g, '<br>')}</span>` : '';
+    const text = item.text ? `<span class="message-text">${esc(item.text).replace(/\n/g, '<br>')}</span>` : (item.sticker ? stickerMarkup(item.sticker) : '');
     const media = renderMedia(item.media?.url || '', item.media?.type || '');
     const pulse = item.kind === 'pulse' ? '<span class="message-text">Pulse</span>' : '';
     const stateText = item._sending ? 'Sending…' : 'Not sent';
@@ -677,10 +715,11 @@ async function deliverMessage(chat, item) {
     mediaUrl: item.media?.url || '', mediaType: item.media?.type || '', reply: item.reply || '',
     messageKind: item.kind || '',
     ...(item.pulsePattern ? { pulsePattern: item.pulsePattern } : {}),
+    ...(item.sticker ? { sticker: item.sticker } : {}),
     createdAt: firebase.firestore.FieldValue.serverTimestamp()
   });
   await db.collection('chats').doc(chat.firestoreId).update({
-    lastMessage: item.text || (item.media ? (item.media.type === 'audio' ? '🎤 Voice message' : item.media.type === 'video' ? '🎬 Video' : '📷 Photo') : '💓 Sent a pulse'),
+    lastMessage: item.text || (item.media ? (item.media.type === 'audio' ? '🎤 Voice message' : item.media.type === 'video' ? '🎬 Video' : '📷 Photo') : item.sticker ? `Sticker: ${stickerOf(item.sticker)?.sticker.text || 'Sticker'}` : '💓 Sent a pulse'),
     lastSenderId: ME(),
     updatedAt: firebase.firestore.FieldValue.serverTimestamp()
   });
@@ -708,14 +747,14 @@ async function retryUnsent(chat, localId) {
     toast('Still not sent. Check your connection, then try again.');
   }
 }
-async function sendMessage({ text = '', media = null, kind = '', pulsePattern = null } = {}) {
+async function sendMessage({ text = '', media = null, kind = '', pulsePattern = null, sticker = '' } = {}) {
   const chat = getChat();
   if (!chat || !chat.cloud) return toast('Choose a conversation first.');
   text = text.trim();
-  if (!text && !media && kind !== 'pulse') return;
+  if (!text && !media && !sticker && kind !== 'pulse') return;
   const item = {
     localId: `u${Date.now()}${Math.random().toString(36).slice(2, 7)}`,
-    text, media, kind, pulsePattern, reply: pendingReply, time: formatClock()
+    text, media, kind, pulsePattern, sticker: sticker || undefined, reply: pendingReply, time: formatClock()
   };
   const previousReply = pendingReply;
   pendingReply = '';
@@ -989,7 +1028,7 @@ async function setupProfile() {
     state.publicId = profile.isPublic !== false;
     state.messageCount = Math.max(state.messageCount || 0, profile.messageCount || 0);
     state.theme = profile.theme || state.theme;
-    state.skin = PLUS_SKINS.includes(profile.skin) ? profile.skin : (state.skin || '');
+    state.skin = ALL_SKINS.includes(profile.skin) ? profile.skin : (state.skin || '');
     if (!profile.friendId) await reserveFriendId(ref);
   }
   applySkin(state.skin);
@@ -1184,8 +1223,9 @@ function drawProfile() {
   if ($('#plusCardText')) $('#plusCardText').textContent = plus ? 'Your Plus plan is active.' : `₹${PLUS_PRICE} a month. More AI, bigger uploads and themes.`;
   if ($('#plusCardButton')) $('#plusCardButton').textContent = plus ? 'View' : 'Get Plus';
   $$('.skin-option').forEach(button => {
-    button.classList.toggle('selected', (state.skin || '') === (button.dataset.id || ''));
-    button.classList.toggle('locked', !plus && !!button.dataset.id);
+    const id = button.dataset.id || '';
+    button.classList.toggle('selected', (state.skin || '') === id);
+    button.classList.toggle('locked', !!id && !skinAllowed(id));
   });
   $('#profileBio').textContent = state.bio || '';
   $('#profileMessageCount').textContent = state.messageCount || 0;
@@ -1216,7 +1256,7 @@ async function loadPlan() {
   if (!state || !currentUser) return;
   state.plus = active;
   state.plusUntil = until;
-  if (!active && state.skin) {
+  if (!active && PLUS_SKINS.includes(state.skin)) {
     applySkin('');
     db.collection('users').doc(ME()).update({ skin: '' }).catch(() => {});
   }
@@ -1238,6 +1278,122 @@ function saveCloudPins() {
   if (!state?.plus || !db || !currentUser) return;
   db.collection('users').doc(ME()).collection('private').doc('pinned').set({ ids: state.pinned })
     .catch(error => console.warn('Could not save pinned chats:', error));
+}
+/* ---------- shop packs (stickers and themes) ---------- */
+function ownsPack(id) {
+  return id === 'basics' || !!(state?.packs || []).includes(id);
+}
+function skinAllowed(skin) {
+  if (!skin) return true;
+  if (PLUS_SKINS.includes(skin)) return !!(state && state.plus);
+  return SHOP_SKINS.includes(skin) && !!SKIN_PACK[skin] && ownsPack(SKIN_PACK[skin]);
+}
+function shopPack(id) {
+  return SHOP_PACKS.find(pack => pack.id === id) || null;
+}
+function loadOwnedPacks() {
+  if (!db || !currentUser) return Promise.resolve();
+  return db.collection('purchases').doc(currentUser.uid).collection('items').get()
+    .then(snap => {
+      if (!state || !currentUser) return;
+      state.packs = snap.docs.map(doc => doc.id).filter(id => SHOP_PACKS.some(pack => pack.id === id));
+      if (SHOP_SKINS.includes(state.skin) && !skinAllowed(state.skin)) {
+        applySkin('');
+        db.collection('users').doc(ME()).update({ skin: '' }).catch(() => {});
+      }
+      save();
+      drawProfile();
+      if (!$('#stickerPanel')?.classList.contains('hidden')) drawStickerPanel();
+    })
+    .catch(error => console.warn('Could not load your packs:', error));
+}
+async function confirmShopReturn() {
+  const params = new URLSearchParams(location.search);
+  const link = params.get('razorpay_payment_link_id') || '';
+  if (!/^plink_[A-Za-z0-9]{6,40}$/.test(link)) return;
+  const status = params.get('razorpay_payment_link_status') || '';
+  try { history.replaceState({ chatterxApp: true, view: 'chats', chatId: null }, '', location.pathname); } catch {}
+  if (status && status !== 'paid') return toast('Payment was not completed.');
+  try {
+    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await currentUser.getIdToken() };
+    const check = window.chatterxAppCheckToken ? await window.chatterxAppCheckToken() : '';
+    if (check) headers['X-Firebase-AppCheck'] = check;
+    const reply = await fetch('/api/shop', { method: 'POST', headers, body: JSON.stringify({ action: 'confirm', link }) });
+    const data = await reply.json().catch(() => ({}));
+    if (!reply.ok) return toast(data.error || 'Could not check the payment yet.');
+    await loadOwnedPacks();
+    toast('Payment done. Your pack is unlocked 🎉');
+  } catch {
+    toast('Could not check the payment yet.');
+  }
+}
+function shopRow(pack) {
+  const owned = ownsPack(pack.id), isThemes = !!pack.skins;
+  const preview = isThemes
+    ? `<span class="shop-swatches">${pack.skins.map(skin => `<i class="shop-swatch" data-id="${esc(skin)}"></i>`).join('')}</span>`
+    : `<span class="shop-emojis">${pack.stickers.slice(0, 3).map(sticker => sticker.emoji).join(' ')}</span>`;
+  const action = owned
+    ? '<span class="shop-owned">Owned</span>'
+    : `<button type="button" class="button-primary" data-action="shop-buy" data-id="${esc(pack.id)}">₹${pack.price}</button>`;
+  return `<div class="shop-row"><span class="shop-copy"><strong>${esc(pack.name)}</strong><small>${isThemes ? `${pack.skins.length} themes` : `${pack.stickers.length} stickers`}${pack.price ? ' · one-time' : ' · free'}</small></span>${preview}${action}</div>`;
+}
+function openShopDialog() {
+  showDialog(`<h2 class="dialog-title">Sticker and theme shop</h2><p class="dialog-copy">One-time packs. Pay with UPI, card or net banking on Razorpay. Your packs stay yours.</p>
+    <h3 class="shop-head">Sticker packs</h3>${STICKER_PACKS.map(shopRow).join('')}
+    <h3 class="shop-head">Theme packs</h3>${THEME_PACKS.map(shopRow).join('')}
+    <p class="small-muted">Plus themes (Ocean, Sunset, Forest, Rose) are part of ChatterX Plus.</p>`);
+}
+async function buyPack(id, button) {
+  const pack = shopPack(id);
+  if (!pack) return;
+  if (ownsPack(pack.id)) { closeDialog(); return toast('You already own this pack.'); }
+  const label = `₹${pack.price}`;
+  if (button && button.tagName === 'BUTTON') { button.disabled = true; button.textContent = 'Opening…'; }
+  try {
+    const headers = { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await currentUser.getIdToken() };
+    const check = window.chatterxAppCheckToken ? await window.chatterxAppCheckToken() : '';
+    if (check) headers['X-Firebase-AppCheck'] = check;
+    const reply = await fetch('/api/shop', { method: 'POST', headers, body: JSON.stringify({ action: 'buy', product: pack.id }) });
+    const data = await reply.json().catch(() => ({}));
+    if (reply.ok && data.owned) { closeDialog(); await loadOwnedPacks(); return toast('You already own this pack.'); }
+    if (!reply.ok || !/^https:\/\//.test(data.url || '')) throw new Error(data.error || 'Could not start the payment. Try again.');
+    window.location.href = data.url;
+  } catch (error) {
+    if (button && button.tagName === 'BUTTON') { button.disabled = false; button.textContent = label; }
+    toast(error instanceof TypeError ? 'Could not reach the payment service.' : error.message);
+  }
+}
+function stickerOf(value) {
+  const key = String(value || ''), at = key.indexOf(':');
+  const pack = at > 0 ? STICKER_PACKS.find(item => item.id === key.slice(0, at)) : null;
+  const sticker = pack?.stickers.find(item => item.id === key.slice(at + 1));
+  return sticker ? { pack, sticker } : null;
+}
+function stickerMarkup(value) {
+  const found = stickerOf(value);
+  if (!found) return '';
+  const { sticker } = found;
+  return `<span class="sticker" role="img" aria-label="${esc(sticker.text)}"><span class="sticker-emoji">${sticker.emoji}</span><span class="sticker-text">${esc(sticker.text)}</span></span>`;
+}
+function drawStickerPanel() {
+  const panel = $('#stickerPanel');
+  if (!panel || !state) return;
+  const pack = STICKER_PACKS.find(item => item.id === state.stickerPack) || STICKER_PACKS[0];
+  state.stickerPack = pack.id;
+  const tabs = STICKER_PACKS.map(item => `<button type="button" class="sticker-tab ${item.id === pack.id ? 'selected' : ''}" data-action="sticker-pack" data-id="${esc(item.id)}">${esc(item.name)}${ownsPack(item.id) ? '' : ` · ₹${item.price}`}</button>`).join('');
+  const body = ownsPack(pack.id)
+    ? `<div class="sticker-grid">${pack.stickers.map(sticker => `<button type="button" class="sticker-item" data-action="sticker-send" data-id="${esc(pack.id + ':' + sticker.id)}" aria-label="${esc(sticker.text)}"><span class="sticker-emoji">${sticker.emoji}</span><span class="sticker-text">${esc(sticker.text)}</span></button>`).join('')}</div>`
+    : `<div class="sticker-locked"><strong>${esc(pack.name)} pack</strong><p>${pack.stickers.length} stickers. One-time payment of ₹${pack.price}. Yours forever.</p><button type="button" class="button-primary" data-action="shop-buy" data-id="${esc(pack.id)}">Unlock for ₹${pack.price}</button></div>`;
+  panel.innerHTML = `<div class="sticker-tabs">${tabs}</div>${body}`;
+}
+function toggleStickerPanel() {
+  const panel = $('#stickerPanel');
+  if (!panel || !state) return;
+  const open = panel.classList.contains('hidden');
+  $('#composerMenu').classList.add('hidden');
+  $('#emojiPanel').classList.add('hidden');
+  panel.classList.toggle('hidden', !open);
+  if (open) drawStickerPanel();
 }
 function openPlusDialog() {
   const active = !!state.plus;
@@ -1410,6 +1566,7 @@ function toggleEmojiPanel() {
     panel.dataset.ready = '1';
   }
   $('#composerMenu').classList.add('hidden');
+  $('#stickerPanel')?.classList.add('hidden');
   panel.classList.toggle('hidden');
 }
 
@@ -1472,20 +1629,30 @@ async function handleAction(action, button) {
     }
     case 'plus-open': return openPlusDialog();
     case 'plus-buy': return buyPlus();
+    case 'shop-open': return openShopDialog();
+    case 'shop-buy': return buyPack(id, button);
+    case 'sticker-panel': return toggleStickerPanel();
+    case 'sticker-pack': state.stickerPack = id || ''; save(); drawStickerPanel(); return;
+    case 'sticker-send': $('#stickerPanel')?.classList.add('hidden'); return sendMessage({ kind: 'sticker', sticker: id });
     case 'skin-pick': {
-      if (!state.plus) { openPlusDialog(); return toast('Plus themes are part of ChatterX Plus.'); }
-      applySkin(button.dataset.id || '');
+      const skin = button.dataset.id || '';
+      if (skin && !skinAllowed(skin)) {
+        if (PLUS_SKINS.includes(skin)) { openPlusDialog(); return toast('Plus themes are part of ChatterX Plus.'); }
+        openShopDialog();
+        return toast('This theme is in a shop pack.');
+      }
+      applySkin(skin);
       save();
       db?.collection('users').doc(ME()).update({ skin: state.skin }).catch(() => {});
       drawProfile();
-      return toast(state.skin ? 'Plus theme applied.' : 'Default theme applied.');
+      return toast(state.skin ? 'Theme applied.' : 'Default theme applied.');
     }
     case 'enable-notifications': return toggleNotifications();
     case 'view-saved-messages': return renderSaved();
     case 'remove-saved': state.saved.splice(Number(button.dataset.index), 1); save(); return renderSaved();
     case 'reply-message': {
       const chat = getChat(), msg = chat?.messages.find(item => item.id === id);
-      pendingReply = (msg?.text || 'Shared media').slice(0, 120);
+      pendingReply = (msg?.text || (msg?.messageKind === 'sticker' ? 'Sticker' : 'Shared media')).slice(0, 120);
       $('#replyToName').textContent = msg?.senderId === ME() ? 'yourself' : nameOf(msg?.senderId, msg?.senderName || chatName(chat));
       $('#replyPreview').classList.remove('hidden');
       $('#messageInput').focus();
@@ -1500,7 +1667,7 @@ async function handleAction(action, button) {
     case 'save-message': {
       const msg = getChat()?.messages.find(item => item.id === id);
       if (msg) {
-        state.saved.unshift({ text: msg.text || 'Shared media', chatName: chatName(getChat()), time: msg.time || formatClock(), id });
+        state.saved.unshift({ text: msg.text || (msg.messageKind === 'sticker' ? 'Sticker' : 'Shared media'), chatName: chatName(getChat()), time: msg.time || formatClock(), id });
         save(); toast('Message saved ⭐');
       }
       return;
@@ -1539,6 +1706,7 @@ async function handleAction(action, button) {
     }
     case 'composer-menu':
       $('#emojiPanel').classList.add('hidden');
+      $('#stickerPanel')?.classList.add('hidden');
       menu.classList.toggle('hidden');
       button.setAttribute('aria-expanded', String(!menu.classList.contains('hidden')));
       return;
@@ -1601,6 +1769,7 @@ function initEvents() {
     if (!event.target.closest('.composer-wrap')) {
       $('#composerMenu')?.classList.add('hidden');
       $('#emojiPanel')?.classList.add('hidden');
+      $('#stickerPanel')?.classList.add('hidden');
     }
   });
   $('#messageForm')?.addEventListener('submit', event => {

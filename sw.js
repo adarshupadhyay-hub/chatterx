@@ -1,7 +1,7 @@
 /* ChatterX service worker: offline app shell, plus notification clicks.
    Only our own public app files and the Firebase SDK files are cached.
    Private data, API replies, media and other sites always go to the network. */
-const CACHE = 'chatterx-shell-8';
+const CACHE = 'chatterx-shell-9';
 const SHELL = [
   'index.html',
   'app.js', 'login.js', 'safety.js', 'social.js', 'features.js', 'extras.js',

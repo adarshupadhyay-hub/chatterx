@@ -76,6 +76,13 @@
 :root[data-skin="sunset"] { --primary: #f97316; --primary-2: #e11d48; --accent: #fbbf24; --grad: linear-gradient(135deg, #f97316 0%, #e11d48 60%, #fb7185 100%); }
 :root[data-skin="forest"] { --primary: #10b981; --primary-2: #0d9488; --accent: #a3e635; --grad: linear-gradient(135deg, #10b981 0%, #0d9488 60%, #84cc16 100%); }
 :root[data-skin="rose"] { --primary: #ec4899; --primary-2: #a855f7; --accent: #fb7185; --grad: linear-gradient(135deg, #ec4899 0%, #d946ef 60%, #f472b6 100%); }
+/* Shop themes: Neon pack and Earth pack */
+:root[data-skin="neon"] { --primary: #06b6d4; --primary-2: #d946ef; --accent: #a3e635; --grad: linear-gradient(135deg, #06b6d4 0%, #d946ef 60%, #a3e635 100%); }
+:root[data-skin="cyber"] { --primary: #7c3aed; --primary-2: #06b6d4; --accent: #22d3ee; --grad: linear-gradient(135deg, #7c3aed 0%, #06b6d4 60%, #22d3ee 100%); }
+:root[data-skin="candy"] { --primary: #f472b6; --primary-2: #fb923c; --accent: #fde047; --grad: linear-gradient(135deg, #f472b6 0%, #fb923c 60%, #fde047 100%); }
+:root[data-skin="chai"] { --primary: #b45309; --primary-2: #92400e; --accent: #f59e0b; --grad: linear-gradient(135deg, #b45309 0%, #92400e 60%, #f59e0b 100%); }
+:root[data-skin="mint"] { --primary: #14b8a6; --primary-2: #0e7490; --accent: #6ee7b7; --grad: linear-gradient(135deg, #14b8a6 0%, #0e7490 60%, #6ee7b7 100%); }
+:root[data-skin="sand"] { --primary: #d97706; --primary-2: #a16207; --accent: #fcd34d; --grad: linear-gradient(135deg, #d97706 0%, #a16207 60%, #fcd34d 100%); }
 .skin-card { flex-wrap: wrap; }
 .skin-picker { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; }
 .skin-option { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2); font-size: 12px; font-weight: 700; }
@@ -85,8 +92,50 @@
 .skin-option[data-id="sunset"]::before { background: linear-gradient(135deg, #f97316, #e11d48); }
 .skin-option[data-id="forest"]::before { background: linear-gradient(135deg, #10b981, #0d9488); }
 .skin-option[data-id="rose"]::before { background: linear-gradient(135deg, #ec4899, #d946ef); }
+.skin-option[data-id="neon"]::before { background: linear-gradient(135deg, #06b6d4, #d946ef); }
+.skin-option[data-id="cyber"]::before { background: linear-gradient(135deg, #7c3aed, #06b6d4); }
+.skin-option[data-id="candy"]::before { background: linear-gradient(135deg, #f472b6, #fb923c); }
+.skin-option[data-id="chai"]::before { background: linear-gradient(135deg, #b45309, #92400e); }
+.skin-option[data-id="mint"]::before { background: linear-gradient(135deg, #14b8a6, #0e7490); }
+.skin-option[data-id="sand"]::before { background: linear-gradient(135deg, #d97706, #a16207); }
 .skin-option.selected { outline: 2px solid var(--primary); outline-offset: 1px; }
 .skin-option.locked { opacity: .55; }
+.skin-option.locked::after { content: '🔒'; font-size: 10px; }
+
+/* Shop: sticker and theme packs */
+.sticker-panel { position: absolute; left: 12px; right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); max-width: 380px; display: grid; gap: 10px; padding: 10px; border-radius: 22px; background: var(--surface-2); border: 1px solid var(--line); box-shadow: var(--shadow); z-index: 5; animation: pop .18s ease-out; }
+.sticker-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.sticker-tab { padding: 6px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); font-size: 12px; font-weight: 700; }
+.sticker-tab.selected { border-color: var(--primary); color: var(--primary); }
+.sticker-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-height: 250px; overflow-y: auto; }
+.sticker-item { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; border-radius: 14px; border: 1px solid transparent; background: var(--surface); }
+.sticker-item:hover { border-color: var(--primary); }
+.sticker-item .sticker-emoji { font-size: 36px; }
+.sticker-item .sticker-text { font-size: 11px; }
+.sticker-locked { display: grid; justify-items: center; gap: 6px; padding: 10px 6px; text-align: center; }
+.sticker-locked p { margin: 0; color: var(--muted); font-size: 13px; }
+.sticker { display: inline-flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 6px; max-width: 160px; }
+.sticker-emoji { font-size: 64px; line-height: 1; }
+.sticker-text { font-size: 13px; font-weight: 800; color: var(--text); text-align: center; line-height: 1.2; }
+.message-bubble.sticker-only, .message-row.mine .message-bubble.sticker-only { padding: 4px; background: transparent; box-shadow: none; color: var(--text); }
+.message-row.theirs .message-bubble.sticker-only { border: none; box-shadow: none; }
+.message-row.mine .message-bubble.sticker-only .message-meta { color: var(--muted); }
+.shop-head { margin: 14px 0 4px; font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.shop-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); }
+.shop-copy { flex: 1; display: grid; gap: 2px; min-width: 0; }
+.shop-copy small { color: var(--muted); font-size: 12px; }
+.shop-emojis { font-size: 20px; letter-spacing: 1px; }
+.shop-swatches { display: inline-flex; gap: 5px; }
+.shop-swatch { width: 16px; height: 16px; border-radius: 50%; background: var(--grad); }
+.shop-swatch[data-id="neon"] { background: linear-gradient(135deg, #06b6d4, #d946ef); }
+.shop-swatch[data-id="cyber"] { background: linear-gradient(135deg, #7c3aed, #06b6d4); }
+.shop-swatch[data-id="candy"] { background: linear-gradient(135deg, #f472b6, #fb923c); }
+.shop-swatch[data-id="chai"] { background: linear-gradient(135deg, #b45309, #92400e); }
+.shop-swatch[data-id="mint"] { background: linear-gradient(135deg, #14b8a6, #0e7490); }
+.shop-swatch[data-id="sand"] { background: linear-gradient(135deg, #d97706, #a16207); }
+.shop-owned { font-size: 12px; font-weight: 800; color: var(--ok); padding: 6px 10px; border-radius: 12px; background: var(--surface-2); }
+.shop-row .button-primary { padding: 7px 12px; font-size: 13px; }
+@media (max-width: 640px) { .sticker-panel { left: 12px; right: 12px; max-width: none; margin: 0; } }
 
 /* Privacy links on the sign-in card (the .auth-switch line is hidden there). */
 .auth-legal { margin-top: 14px; text-align: center; font-size: 12px; position: relative; }

@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const { initializeTestEnvironment, assertSucceeds, assertFails } = require('@firebase/rules-unit-testing');
-const { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc, serverTimestamp, Timestamp } = require('firebase/firestore');
+const { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, collection, addDoc, serverTimestamp, Timestamp } = require('firebase/firestore');
 
 const rules = fs.readFileSync(path.join(__dirname, '..', 'firestore.rules'), 'utf8');
 let env;
@@ -197,6 +197,34 @@ test('Plus: longer Moments, hidden name and bigger groups; free accounts keep th
   await assertSucceeds(setDoc(doc(alice, 'moments/m_plus_anon'), moment('alice', 'Alice', { anonymous: true, authorName: '', authorPhoto: '' })));
   await assertSucceeds(updateDoc(doc(alice, 'chats/bigplus'), { participants: [...hundred, 'carol'] }));
   await env.withSecurityRulesDisabled(async ctx => { await updateDoc(doc(ctx.firestore(), 'users/alice'), { plus: false, skin: '' }); });
+});
+
+test('shop packs: server-written, owner reads, paid stickers and themes need the pack', async () => {
+  const alice = as('alice'), bob = as('bob');
+  const messages = uid => collection(as(uid), 'chats/alice_bob/messages');
+  const sticker = value => message({ messageKind: 'sticker', text: '', sticker: value });
+  // The free Basics pack works for everyone.
+  await assertSucceeds(addDoc(messages('alice'), sticker('basics:hi')));
+  // A paid pack stays locked until the payment server saves it.
+  await assertFails(addDoc(messages('alice'), sticker('desi:chai')));
+  await assertFails(addDoc(messages('alice'), sticker('unknown:chai')));
+  await assertFails(addDoc(messages('alice'), sticker('desi:chai:extra')));
+  await assertFails(addDoc(messages('alice'), message({ sticker: 'basics:hi' })));
+  await assertFails(updateDoc(doc(alice, 'users/alice'), { skin: 'neon' }));
+  await env.withSecurityRulesDisabled(async ctx => {
+    await setDoc(doc(ctx.firestore(), 'purchases/alice/items/desi'), { productId: 'desi', type: 'stickers', amount: 1900, paymentId: 'plink_test', createdAt: soon(0) });
+    await setDoc(doc(ctx.firestore(), 'purchases/alice/items/neon'), { productId: 'neon', type: 'themes', amount: 2900, paymentId: 'plink_test2', createdAt: soon(0) });
+  });
+  // Only the owner can read the packs, and the app cannot write them.
+  await assertSucceeds(getDocs(collection(alice, 'purchases/alice/items')));
+  await assertFails(getDoc(doc(bob, 'purchases/alice/items/desi')));
+  await assertFails(setDoc(doc(alice, 'purchases/alice/items/love'), { productId: 'love', type: 'stickers', amount: 1900, paymentId: 'fake', createdAt: soon(0) }));
+  // Owned packs unlock their stickers and themes.
+  await assertSucceeds(addDoc(messages('alice'), sticker('desi:chai')));
+  await assertFails(addDoc(messages('alice'), sticker('love:hug')));
+  await assertSucceeds(updateDoc(doc(alice, 'users/alice'), { skin: 'neon' }));
+  await assertFails(updateDoc(doc(alice, 'users/alice'), { skin: 'chai' }));
+  await env.withSecurityRulesDisabled(async ctx => { await updateDoc(doc(ctx.firestore(), 'users/alice'), { skin: '' }); });
 });
 
 test('capsules: members only, entries locked until unlock time', async () => {

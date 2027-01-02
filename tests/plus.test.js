@@ -28,7 +28,7 @@ test('rules keep the plan and the public badge server-only', () => {
   assert.match(rules, /request\.resource\.data\.get\('plus', false\) == resource\.data\.get\('plus', false\)/);
 });
 test('the service worker offers the new app files', () => {
-  assert.match(read('sw.js'), /chatterx-shell-8/);
+  assert.match(read('sw.js'), /chatterx-shell-9/);
 });
 test('Phase 2 Plus features: uploads, Moments, Capsules, themes, hidden name, pins and groups', () => {
   const app = read('app.js'), social = read('social.js'), capsule = read('capsule.js'), html = read('index.html'), css = read('taps.css'), rules = read('firestore.rules');
@@ -50,5 +50,31 @@ test('Phase 2 Plus features: uploads, Moments, Capsules, themes, hidden name, pi
   assert.match(rules, /momentTextMax\(\)/);
   assert.match(rules, /d\.participants\.size\(\) <= \(isPlusUser\(\) \? 250 : 100\)/);
   assert.match(rules, /'anonymous'/);
-  assert.match(rules, /d\.skin in \['', 'ocean', 'sunset', 'forest', 'rose'\]/);
+  assert.match(rules, /function validSkin\(skin\)/);
+});
+test('Phase 3 shop: sticker packs, theme packs and one-time payments', () => {
+  const app = read('app.js'), html = read('index.html'), css = read('taps.css'), rules = read('firestore.rules'), shop = read('api/shop.js'), helper = read('api/_shop.js'), webhook = read('api/razorpay-webhook.js');
+  assert.match(app, /const SHOP_SKINS = \['neon', 'cyber', 'candy', 'chai', 'mint', 'sand'\];/);
+  assert.match(app, /const STICKER_PACKS = \[/);
+  assert.match(app, /const THEME_PACKS = \[/);
+  assert.match(app, /function stickerMarkup\(value\)/);
+  assert.match(app, /function loadOwnedPacks\(\)/);
+  assert.match(app, /function openShopDialog\(\)/);
+  assert.match(app, /function buyPack\(id, button\)/);
+  assert.match(app, /fetch\('\/api\/shop'/);
+  assert.match(app, /collection\('purchases'\)/);
+  assert.match(html, /data-action="shop-open"/);
+  assert.match(html, /data-action="sticker-panel"/);
+  assert.match(html, /id="stickerPanel"/);
+  assert.match(html, /data-action="skin-pick" data-id="neon"/);
+  assert.match(css, /:root\[data-skin="neon"\]/);
+  assert.match(css, /:root\[data-skin="chai"\]/);
+  assert.match(css, /\.sticker-emoji\s*\{/);
+  assert.match(rules, /match \/purchases\/\{uid\}\/items\/\{packId\} \{\s*allow read: if isMe\(uid\);\s*allow write: if false;/);
+  assert.match(rules, /function ownsPack\(packId\)/);
+  assert.match(rules, /kind in \['', 'text', 'mystery', 'pulse', 'poll', 'todo', 'sticker'\]/);
+  assert.match(shop, /payment_links/);
+  assert.match(helper, /desi: \{ type: 'stickers', price: 19, name: 'Desi sticker pack' \}/);
+  assert.match(helper, /neon: \{ type: 'themes', price: 29, name: 'Neon theme pack' \}/);
+  assert.match(webhook, /payment_link/);
 });
