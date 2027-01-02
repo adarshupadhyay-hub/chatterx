@@ -1,7 +1,7 @@
 /* ChatterX service worker: offline app shell, plus notification clicks.
    Only our own public app files and the Firebase SDK files are cached.
    Private data, API replies, media and other sites always go to the network. */
-const CACHE = 'chatterx-shell-9';
+const CACHE = 'chatterx-shell-10';
 const SHELL = [
   'index.html',
   'app.js', 'login.js', 'safety.js', 'social.js', 'features.js', 'extras.js',
@@ -50,7 +50,7 @@ async function networkFirst(request, url) {
   } catch (error) {
     const cached = await cache.match(request, { ignoreSearch: true });
     if (cached) return cached;
-    const shell = await cache.match(scoped('index.html'));
+    const shell = request.mode === 'navigate' ? await cache.match(scoped('index.html')) : null;
     if (shell) return shell;
     throw error;
   }
@@ -80,7 +80,10 @@ self.addEventListener('fetch', event => {
     return;
   }
   if (!SHELL_URLS.has(url.href)) return;
-  event.respondWith(staleWhileRevalidate(request, url));
+  // Our own app files go to the network first, so a new button never runs an old script.
+  // The Firebase SDK files from another site stay cache-first for speed.
+  if (url.origin === self.location.origin) event.respondWith(networkFirst(request, url));
+  else event.respondWith(staleWhileRevalidate(request, url));
 });
 
 /* ---------- notification clicks ---------- */
